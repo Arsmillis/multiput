@@ -4,6 +4,7 @@
   - Dark mode: follow Windows' light/dark setting (the window and the controller picture use fixed light colours today)
   - A picture per controller type: PlayStation (Cross/Circle/Square/Triangle, PS button), Switch Pro and generic layouts, picked from the connected controller (SDL reports its type); the Xbox picture stays for XInput pads. The mapping can keep Xbox names, with each controller's own labels shown next to them
   - Customisable colours, mainly for colour vision deficiencies: the pressed / paused / recording colours and the status badge (green C, amber W, grey P, red F), with ready-made colour-blind-safe sets. Don't rely on colour alone: keep the letters, and add shapes or text where only colour differs today
+  - A multiput icon: the window shows Tk's default quill, and the exes, shortcuts and installer show PyInstaller's default. Draw one icon in code (like the tray badge; design to decide: an "m" on a rounded square, or a controller with two arrows), save it as a multi-size .ico at build time, and use it for the exes (PyInstaller --icon), the installer (Inno Setup SetupIconFile) and the window (iconphoto, possibly showing the live C/W/P/F status like the tray)
 * Running on MacOS & Linux
   - Only XInput, the Windows Bluetooth COM-port detection and the installer are Windows-specific; protocol and links are portable
 * More controllers (SDL since 0.7.0)
