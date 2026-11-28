@@ -4,6 +4,13 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## [Unreleased]
 
+## [0.7.3] - 2026-11-28
+### Fixed
+- After the tray restarted its connection, for example after closing the Button mapping window, a PlayStation, Switch Pro or generic controller could stay "not connected" for good. The icon stayed on **W** while the Pico itself was connected. Xbox controllers weren't affected.
+  - **Cause:** SDL's controller-detection windows belong to the thread that starts SDL, and Windows removes them when that thread ends. The tray's first connection thread ended at the first restart, so a controller that dropped and came back was never detected again.
+  - **Fix:** each connection now shuts SDL down when it ends, and the next one starts it on its own thread.
+- If the connection failed to open (for example no Bluetooth port), the keyboard pause shortcut could stay registered, so the next attempt reported it as already in use.
+
 ## [0.7.2] - 2026-11-28
 ### Fixed
 - After a few minutes of running, the tray icon stopped answering clicks (no menu), while input still reached the console.
