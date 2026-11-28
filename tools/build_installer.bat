@@ -39,6 +39,12 @@ build\venv\Scripts\python -m PyInstaller --noconfirm --log-level WARN --onefile 
   --add-data "%CD%\VERSION;." %SDL% ^
   --paths pc --distpath build\dist --workpath build\work --specpath build pc\multiput.py || exit /b 1
 
+rem The firmware next to the exes, as the installer lays it out: build\dist then runs like an
+rem installed copy (setup and Update the Pico look for firmware\ beside multiput.exe).
+if not exist build\dist\firmware mkdir build\dist\firmware
+copy /y build\firmware\multiput.uf2 build\dist\firmware\ >nul || exit /b 1
+copy /y build\firmware\multiput.bin build\dist\firmware\ >nul || exit /b 1
+
 call :findiscc
 if not defined ISCC (
   echo == Installing Inno Setup 6 with winget ^(one time^)
