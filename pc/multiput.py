@@ -435,7 +435,23 @@ def release_single_instance():
         _instance_mutex = None
 
 
+RUNNING_MUTEX = "Local\\multiput-running"  # tools/multiput.iss checks it too
+_running_mutex = None
+
+
+def mark_running():
+    """Hold a mutex for this process's whole life, so the installer and uninstaller can tell
+    multiput is open and close it first (files in use can't be replaced or removed). Unlike
+    claim_single_instance's, it's never released early and any number of processes can hold it."""
+    global _running_mutex
+    if sys.platform == "win32" and not _running_mutex:
+        kernel32 = ctypes.WinDLL("kernel32")
+        kernel32.CreateMutexW.restype = ctypes.c_void_p
+        _running_mutex = kernel32.CreateMutexW(None, False, RUNNING_MUTEX)
+
+
 def main():
+    mark_running()
     args = parse_args()
     print(BANNER + "\n")
     cfg = args.config_dir

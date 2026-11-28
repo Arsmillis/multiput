@@ -10,6 +10,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   - **Before:** `multiput.exe` (console) and `multiputw.exe` (tray) each carried their own copy of Python, Tk and SDL, and unpacked it to a temporary folder at every start.
   - **Now:** both live in one folder and share a single copy in `_internal\`.
   - **Updating:** installing over an earlier version works as usual.
+- **Setup and uninstall close a running multiput first,** after asking. Files in use can't be replaced or removed, so before this an uninstall left `multiputw.exe` and its libraries behind while multiput ran in the tray.
 
 ## [0.8.0] - 2026-11-28
 ### Added
