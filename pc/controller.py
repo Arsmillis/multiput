@@ -276,6 +276,11 @@ class Controllers:
         self.active = None
         return False
 
+    def close(self):
+        """Release what reading needed (SDL); call it on the thread that read."""
+        if self.sdl is not None:
+            self.sdl.close()
+
     def describe(self):
         """The controller in use, for messages: SDL's name for it, or (XInput reports no
         name, and third-party pads use it too) "Xbox-compatible controller (slot 0)"."""

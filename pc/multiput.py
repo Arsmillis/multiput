@@ -482,10 +482,11 @@ def run_loop(args, cfg, saved, key, stop=None, commands=None, keyboard=None, con
     commands: a queue.Queue of "pause" (toggle, like the keyboard shortcut; the tray's Pause
     item). keyboard: msvcrt in the console
     (M opens the mapping editor); None in the tray. Status goes through events.say()."""
+    link = open_link(args, cfg, saved, stop)  # may fail or be stopped: nothing to release yet
+    session = Session(link, key)
+    # From here on, the finally below releases these (the keyboard shortcut, SDL) on this thread.
     controls = Controls(saved)
     controllers = controllers or open_controllers(fixed=args.controller)
-    link = open_link(args, cfg, saved, stop)
-    session = Session(link, key)
     if key is None:
         events.say("WARNING: sending UNSIGNED packets. Anyone who can reach the Pico can control your Switch.",
                    events.WARNING)
@@ -561,6 +562,7 @@ def run_loop(args, cfg, saved, key, stop=None, commands=None, keyboard=None, con
             session.send(NEUTRAL_REPORT)  # leave nothing pressed on the console
         link.close()
         controls.hotkey.stop()
+        controllers.close()  # SDL belongs to this thread: the tray's next loop starts it afresh
 
 
 def run():

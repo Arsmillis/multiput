@@ -17,7 +17,7 @@ import events
 from controller import (X_A, X_B, X_BACK, X_DOWN, X_GUIDE, X_LB, X_LEFT, X_LTHUMB, X_RB, X_RIGHT, X_RTHUMB,
                         X_START, X_UP, X_X, X_Y)
 
-_sdl = None  # the initialised sdl2 module, False if unavailable (loaded once per process)
+_sdl = None  # the initialised sdl2 module, False if unavailable; reset by unload()
 
 
 def load():
@@ -77,6 +77,13 @@ class SdlPads:
             (sdl.SDL_CONTROLLER_BUTTON_DPAD_RIGHT, X_RIGHT),
         ]
 
+    def close(self):
+        """Close the controller and shut SDL down (see unload())."""
+        if self.pad is not None:
+            self.sdl.SDL_GameControllerClose(self.pad)
+            self.pad = self.name = None
+        unload()
+
     def read(self, state, now):
         """Fill `state` (XINPUT_STATE) from the controller; returns False if none is connected."""
         sdl = self.sdl
@@ -130,6 +137,17 @@ def trigger(v):
 def up(v):
     """SDL Y axes grow downward, XInput's upward: flip (-32768 has no positive twin)."""
     return min(32767, -v)
+
+
+def unload():
+    """Shut SDL down. Call it on the thread that loaded it, before that thread ends: SDL's
+    helper windows (device detection among them) belong to that thread and die with it, so
+    an SDL left running would never notice a controller reconnecting. The next load()
+    starts SDL afresh on its caller's thread (the tray's loop restarts on a new thread)."""
+    global _sdl
+    if _sdl:
+        _sdl.SDL_Quit()
+    _sdl = None
 
 
 def open_pads():

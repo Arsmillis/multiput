@@ -38,6 +38,7 @@ Their Pico W is in a Switch 2 dock, reachable as `multiput.local` over Wi‑Fi a
 - **`gh pr edit` fails** on GitHub's retired "Projects (classic)". Update PR descriptions with `gh api -X PATCH repos/Arsmillis/multiput/pulls/N -F body=@file`.
 - **UDP on Windows:** a datagram bigger than the receive buffer is dropped (`WSAEMSGSIZE`), while Linux truncates it, so the Linux tests can't catch this.
 - **The packaged exe buffers plain `print` output** when piped (it ignores `PYTHONUNBUFFERED`). Status messages go through `events.say`, which flushes; time things from source with `python -u`.
+- **SDL belongs to the thread that starts it:** its helper windows (device detection among them) die with that thread. The tray runs each loop on a new thread, so `run_loop` closes the controllers (`Controllers.close` → `sdl_input.unload`) in its `finally`, and the next loop starts SDL afresh. SDL also needs `SDL_JOYSTICK_THREAD=1`, because multiput never pumps SDL's events. `tests/test_sdl_resources.py` (Windows Python) guards both.
 - **Bluetooth on the Pico:**
   - arduino-pico starts Bluetooth, including its key store, before `setup()`;
   - the pairing keys live inside the firmware image, so `ota.h`/`multiput_pico.ino` save and restore them across updates.

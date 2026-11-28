@@ -369,6 +369,17 @@ dualsense["attached"] = False                                                   
 assert not pads.read(st, 5.2) and pads.pad is None
 dualsense["attached"] = True
 assert not pads.read(st, 5.3) and pads.read(st, 6.3)                               # back after the next scan
+# Closing (the loop's end): the controller closed and SDL shut down, so the tray's next loop
+# starts SDL afresh on its own thread. SDL's helper windows, device detection among them,
+# belong to the thread that started it and die with it.
+closed, quits = [], []
+sdl.SDL_GameControllerClose = closed.append
+sdl.SDL_Quit = lambda: quits.append(1)
+sdl_input._sdl = sdl
+pads.close()
+assert closed == [dualsense] and pads.pad is None and quits == [1] and sdl_input._sdl is None
+pads.close()                                                       # twice is harmless
+assert quits == [1]
 print("sdl controllers ok")
 
 # XInput and SDL together: Xbox first when picking, but the controller in use is kept (no XInput
@@ -390,6 +401,10 @@ assert both.read(st, 0) and both.describe() == "Xbox-compatible controller (slot
 s_.on = True
 assert both.read(st, 0) and both.describe() == "Xbox-compatible controller (slot 0)"                              # and it's kept in turn
 assert c.Controllers(x).read(st, 0) and c.Controllers(x).describe() == "Xbox-compatible controller (slot 0)"      # no SDL: XInput only
+s_.close = lambda: s_.__dict__.setdefault("closed", True)
+both.close()
+assert s_.closed                                                    # Controllers.close closes the SDL side
+c.Controllers(x).close()                                            # no SDL: nothing to close
 print("controller choice ok")
 
 # Press-to-map captures: anything held at the start must be released first; then the first
