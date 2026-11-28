@@ -23,6 +23,9 @@ if not exist build\venv\Scripts\python.exe (
 )
 build\venv\Scripts\python -m pip install --quiet --disable-pip-version-check --upgrade pyinstaller pyserial pysdl2==0.9.17 pysdl2-dll==2.32.10 || exit /b 1
 
+rem Windows-only checks (WSL's Python can't run them): SDL mustn't leak window objects.
+build\venv\Scripts\python tests\test_sdl_resources.py || exit /b 1
+
 set /p VERSION=<VERSION
 rem Other controllers: just SDL2.dll from pysdl2-dll (it also ships SDL_image, _mixer, _ttf... which multiput doesn't use).
 rem Its import check also imports pip (optional), which would drag pip and setuptools in.

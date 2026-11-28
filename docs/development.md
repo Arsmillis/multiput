@@ -56,6 +56,7 @@ multiput/
 │   ├── test_perf.py        the performance test's measuring logic, against a fake Pico
 │   ├── test_release.py     release notes generation, release.sh --verify
 │   ├── test_loop.py        run_loop on a thread with stop and commands, as the tray runs it
+│   ├── test_sdl_resources.py  SDL mustn't leak Windows window objects (Windows Python)
 │   └── test_tray.py        the tray's status logic (icon colour, tooltip, notifications)
 └── build/                  everything generated (git-ignored)
 ```
@@ -164,3 +165,4 @@ multiput uses [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.PATCH`, s
 - `python3 tests/test_controller.py`: button mapping, `--remap`, pause combos, M-key editing, and reading controllers (XInput slots, SDL against a fake SDL, and choosing between them).
 - `python3 tests/test_perf.py`: the performance test's measuring logic, against a fake Pico.
 - `python3 tests/test_release.py`: release notes generation, and `tools/release.sh --verify` against a fake `gh`.
+- `tests/test_sdl_resources.py`: SDL, as multiput loads it, mustn't leak Windows window objects. It needs Windows Python with pysdl2, so it's skipped in WSL; `tools\build.bat` runs it with the build venv.
