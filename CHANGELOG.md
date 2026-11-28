@@ -21,6 +21,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 ### Changed
 - **Tray menu:** **Update the Pico**, **Speed test** (was Performance test) and **Pico details** (was Pico status) open the window's Connection tab and start the task there.
 - **While a task runs,** the icon's tooltip says what it's doing, e.g. "Busy: updating the Pico".
+- **The log (Open log) is easier to read:** every line has a time, each connection attempt and task starts with a header line, and the messages within a Pico session are indented under the line that started it (`  > `).
 
 ## [0.8.1] - 2026-11-28
 ### Changed

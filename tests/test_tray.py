@@ -73,6 +73,7 @@ class FakeIcon:
         self.shown.append(args)
 app = object.__new__(tray.TrayApp)
 app.state, app.icon = tray.TrayState("Wi-Fi"), FakeIcon()
+app.log_format = tray.LogFormat()
 for text, kind in [("Pico session started.", events.PICO_UP), ("Controller connected: Xbox-compatible controller (slot 0).", events.CONTROLLER_UP),
                    ("Paused: ...", events.PAUSED), ("Resumed: ...", events.RESUMED)]:
     app.on_event(text, kind)
@@ -108,6 +109,7 @@ class FakeLink:
 app = object.__new__(tray.TrayApp)
 app.state, app.icon, app.busy, app.task_cancel = tray.TrayState("Wi-Fi"), FakeIcon(), None, None
 app.task_lock, app.commands, app.cfg, app.args = threading.Lock(), queue.Queue(), None, None
+app.log_format = tray.LogFormat()
 app.store = types.SimpleNamespace(load_settings=lambda cfg: {"link": "wifi"}, load_key=lambda cfg: b"k" * 32)
 links_opened = []
 def open_link(args, cfg, saved, stop):
@@ -164,4 +166,31 @@ for command in (tray.OPEN, tray.MAPPING, tray.UPDATE, tray.PERF, tray.STATUS):
 assert opened == [(None, None), ("buttons", None), ("connection", "update"), ("connection", "speed"),
                   ("connection", "details")]                             # the tasks run in the window now
 print("menu opens the window ok")
+# The log: timestamps, a header per connection attempt or task, and a Pico session's messages
+# indented under the line that started it (a log that "all runs together" was hard to read).
+log = tray.LogFormat(clock=lambda: "10:00:18")
+lines = [log.header("Connecting over Wi-Fi"),
+         log.line("Sending the first connected controller to multiput.local.", events.INFO),
+         log.line("Controller connected: Pad.", events.CONTROLLER_UP),
+         log.line("Pico session started.", events.PICO_UP),
+         log.line("Pico firmware 0.9.0 (up to date).", events.FIRMWARE_OK),
+         log.line("Paused: ...", events.PAUSED),
+         log.line("Lost contact with the Pico; reconnecting...", events.PICO_LOST),
+         log.line("Controller not connected; waiting...", events.CONTROLLER_LOST),
+         log.line("Reconnected to the Pico.", events.PICO_UP),
+         log.line("Pico firmware 0.9.0 (up to date).", events.FIRMWARE_OK),
+         log.header("Updating the Pico"),
+         log.line("Pico session started.", events.PICO_UP),
+         log.line("Done: the Pico runs firmware 0.9.0.")]
+text = "\n".join(lines)
+assert lines[0].startswith("10:00:18 \u2500\u2500 Connecting over Wi-Fi \u2500") and len(lines[0]) == tray.LogFormat.WIDTH
+assert lines[10].startswith("\n10:00:18 \u2500\u2500 Updating the Pico")             # later blocks: a blank line first
+assert lines[1] == "10:00:18  Sending the first connected controller to multiput.local."   # before a session: flush
+assert lines[3] == "10:00:18  Pico session started."                                       # the session line itself
+assert lines[4] == "10:00:18    > Pico firmware 0.9.0 (up to date)." and lines[5].startswith("10:00:18    > Paused")
+assert lines[6] == "10:00:18  Lost contact with the Pico; reconnecting..."                 # the session ended
+assert lines[7] == "10:00:18  Controller not connected; waiting..."
+assert lines[9].startswith("10:00:18    > ")                                               # a new session after reconnecting
+assert lines[11] == "10:00:18  Pico session started." and lines[12].startswith("10:00:18    > Done")  # a header resets
+print("log format ok")
 print("ALL OK")

@@ -20,6 +20,7 @@ import queue
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 
 import events
@@ -108,6 +109,31 @@ class TrayState:
     def tooltip(self):
         """Hovering the icon: multiput, then the status lines."""
         return "\n".join(["multiput", *self.status_lines()])[:127]  # the tray's limit
+
+
+class LogFormat:
+    """The tray's log (multiput.log), easy to scan: a timestamp on every line, a header where
+    each connection attempt or task starts, and the messages within a Pico session indented
+    under the line that started it. clock() gives "HH:MM:SS"."""
+    WIDTH = 52
+
+    def __init__(self, clock=lambda: time.strftime("%H:%M:%S")):
+        self.clock, self.in_session, self.blocks = clock, False, 0
+
+    def header(self, title):
+        """A blank line (except at the top of the file), then the time and title in a rule."""
+        self.in_session, self.blocks = False, self.blocks + 1
+        start = f"{self.clock()} \u2500\u2500 {title} "
+        return ("\n" if self.blocks > 1 else "") + start + "\u2500" * max(3, self.WIDTH - len(start))
+
+    def line(self, text, kind=None):
+        if kind == events.PICO_UP:  # "Pico session started.", "Reconnected to the Pico."
+            self.in_session, prefix = True, ""
+        elif kind == events.PICO_LOST:
+            self.in_session, prefix = False, ""
+        else:
+            prefix = "  > " if self.in_session else ""
+        return f"{self.clock()}  {prefix}{text}"
 
 
 def console_command(*args):
@@ -351,11 +377,18 @@ class TrayApp:
         self.worker, self.stop, self.commands = None, None, queue.Queue()
         self.busy, self.task_cancel, self.task_lock = None, None, threading.Lock()  # see run_task
         self.live, self.window = mp.LiveInput(), None  # what the loop is doing; the multiput window
+        self.log_format = LogFormat()
         self.icon = TrayIcon(self.menu, self.command, on_click=self.open_window)
         events.set_handler(self.on_event)
 
+    def log(self, text, kind=None):
+        print(self.log_format.line(text, kind), flush=True)  # stdout is the log file
+
+    def log_header(self, title):
+        print(self.log_format.header(title), flush=True)
+
     def on_event(self, text, kind, subject=None):
-        print(text, flush=True)  # into the log file
+        self.log(text, kind)
         notification = self.state.on_event(text, kind, subject)  # first: the icon must show the state after the event
         self.icon.refresh(self.state.badge(), self.state.tooltip(), notification)
 
@@ -365,6 +398,7 @@ class TrayApp:
         self.saved = self.store.load_settings(self.cfg) or {}
         self.state.link_name = "Bluetooth" if self.saved.get("link") == "bt" else "Wi-Fi"
         key = self.store.load_key(self.cfg)
+        self.log_header(f"Connecting over {self.state.link_name}")
 
         def work(stop=self.stop):
             try:
@@ -374,7 +408,7 @@ class TrayApp:
                 pass
             except (SystemExit, OSError, ValueError) as e:  # e.g. no Bluetooth port, link error
                 text = str(e.code if isinstance(e, SystemExit) else e)
-                print(f"Error: {text}", flush=True)
+                self.log(f"Error: {text}")
                 self.state.fail(text)
                 self.icon.refresh(self.state.badge(), self.state.tooltip(), ("multiput stopped", text, True))
 
@@ -398,6 +432,7 @@ class TrayApp:
                 return False
             self.busy, self.task_cancel = label, threading.Event()
         was_paused = self.state.paused
+        self.log_header(f"{label[:1].upper()}{label[1:]}")
 
         def run():
             result = error = None
@@ -419,8 +454,7 @@ class TrayApp:
             except SystemExit as e:  # e.g. no Bluetooth port
                 error = str(e.code)
             finally:
-                print(f"{label[:1].upper()}{label[1:]}: " + (f"failed: {error}" if error else result or "done"),
-                      flush=True)  # into the log
+                self.log(("Failed: " + error) if error else (result or "Done."))
                 self.busy = None
                 self.state = TrayState(self.state.link_name)  # not busy: shown until the loop reports in
                 self.icon.refresh(self.state.badge(), self.state.tooltip())
