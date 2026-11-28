@@ -1,5 +1,5 @@
 * Better UI (the multiput window since 0.8.0)
-  - First-time setup as guided steps in the window
+  - First-time setup as guided steps in the window: the installer's "Set up the Pico now" (and first start) still open the console wizard. Then review the whole install flow end to end so it's smooth and needs nothing extra installed
   - Dark mode: follow Windows' light/dark setting (the window and the controller picture use fixed light colours today)
   - A picture per controller type: PlayStation (Cross/Circle/Square/Triangle, PS button), Switch Pro and generic layouts, picked from the connected controller (SDL reports its type); the Xbox picture stays for XInput pads. The mapping can keep Xbox names, with each controller's own labels shown next to them
   - Customisable colours, mainly for colour vision deficiencies: the pressed / paused / recording colours and the status badge (green C, amber W, grey P, red F), with ready-made colour-blind-safe sets. Don't rely on colour alone: keep the letters, and add shapes or text where only colour differs today

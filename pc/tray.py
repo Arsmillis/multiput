@@ -419,6 +419,8 @@ class TrayApp:
             except SystemExit as e:  # e.g. no Bluetooth port
                 error = str(e.code)
             finally:
+                print(f"{label[:1].upper()}{label[1:]}: " + (f"failed: {error}" if error else result or "done"),
+                      flush=True)  # into the log
                 self.busy = None
                 self.state = TrayState(self.state.link_name)  # not busy: shown until the loop reports in
                 self.icon.refresh(self.state.badge(), self.state.tooltip())

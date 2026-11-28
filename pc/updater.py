@@ -34,6 +34,8 @@ DATA_TIMEOUT_S = 0.5
 DATA_RETRIES = 20
 CONNECT_TIMEOUT_S = 15.0
 RESTART_TIMEOUT_S = 45.0  # installing the image and booting again
+COMMIT_TIMEOUT_S = 15.0   # the Pico saves its Bluetooth keys and finalises the image before it answers
+UNCONFIRMED_RECHECK_S = 5.0  # an unconfirmed COMMIT: how long to give the Pico to restart before checking again
 # Over Bluetooth, longer. Firmware older than 0.3.1 doesn't keep its Bluetooth pairing keys
 # across an update (the arduino-pico core keeps them inside the firmware image), so Windows'
 # first reconnect fails to authenticate and it re-pairs by itself (49-74 s in testing).
@@ -44,6 +46,11 @@ KEEPS_BT_PAIRING = (0, 3, 1)
 
 class UpdateError(Exception):
     pass
+
+
+class CommitUnanswered(UpdateError):
+    """COMMIT went out but no answer came back (lost on the way, or the Pico took too long).
+    The Pico may well be installing the image: check whether it restarts before saying."""
 
 
 def image_mac(key, nonce, image):
@@ -126,8 +133,12 @@ def send_firmware(link, session, image, progress=None):
         offset, retries = min(value, len(image)), 0  # the Pico says what it needs next
         if progress:
             progress(offset, len(image))
-    t.expect(session.signed_frame(COMMIT, image_mac(session.key, session.nonce, image)), INSTALLING, 5.0,
-             "finishing the update")
+    t.link.send(session.signed_frame(COMMIT, image_mac(session.key, session.nonce, image)))
+    r = t.reply(COMMIT_TIMEOUT_S)
+    if r is None:
+        raise CommitUnanswered("no answer from the Pico (finishing the update)")
+    if r[0] != INSTALLING:
+        raise UpdateError(ERRORS.get(r[0], f"unexpected reply {r[0]:#x}") + " (finishing the update)")
 
 
 def send_wifi(link, session, ssid, password):
@@ -194,11 +205,16 @@ def install_firmware(link, key, session, image, progress=None, say=print):
     """Send and install a firmware image, then wait for the Pico to restart with it. Returns
     the new Session. Raises UpdateError with a message for the user; if sending fails, the
     Pico keeps its current firmware. progress(done, total); say(text) for what's happening."""
+    before = session.nonce  # a new one after the Pico restarts
+    confirmed = True
     try:
         send_firmware(link, session, image, progress)
+    except CommitUnanswered:
+        confirmed = False  # it got the whole image and the COMMIT: it may be installing it
     except UpdateError as e:
         raise UpdateError(f"Update failed: {e}. The Pico keeps its current firmware.") from e
-    say("Firmware sent and verified. The Pico is installing it and restarting...")
+    say("Firmware sent and verified. The Pico is installing it and restarting..." if confirmed else
+        "Firmware sent. The Pico didn't confirm it, so multiput is waiting to see whether it restarts with it...")
     over_bt = hasattr(link, "ser")  # links.SerialLink
     if over_bt and (parse(session.firmware_version) or KEEPS_BT_PAIRING) < KEEPS_BT_PAIRING:
         say("Over Bluetooth, Windows can take a minute or two to reconnect after a firmware update: "
@@ -206,8 +222,18 @@ def install_firmware(link, key, session, image, progress=None, say=print):
     time.sleep(3)
     link.reconnect()
     session = connect(link, key, BT_RESTART_TIMEOUT_S if over_bt else RESTART_TIMEOUT_S)
+    if session is not None and not confirmed and session.nonce == before:
+        # Same session: not restarted yet, or never will. A Pico that was just slow to answer
+        # restarts within moments of finishing, so look once more before saying it failed.
+        time.sleep(UNCONFIRMED_RECHECK_S)
+        link.reconnect()
+        session = connect(link, key, BT_RESTART_TIMEOUT_S if over_bt else RESTART_TIMEOUT_S)
+        if session is not None and session.nonce == before:
+            raise UpdateError("Update failed: the Pico didn't install it (it never restarted). It keeps its "
+                              "current firmware.")
     if session is None:
-        raise UpdateError("The Pico was updated but hasn't reconnected yet. Start multiput as usual in a "
+        raise UpdateError(("The Pico was updated" if confirmed else "The Pico may have been updated") +
+                          " but hasn't reconnected yet. Start multiput as usual in a "
                           "minute; if it still can't connect" + (" over Bluetooth, remove 'multiput' in "
                           "Windows' Bluetooth settings and pair it again" if over_bt else
                           " and the Pico's LED stays off, re-flash it over USB with multiput setup") + ".")

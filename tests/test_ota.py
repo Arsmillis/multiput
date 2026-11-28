@@ -150,8 +150,12 @@ updater.send_wifi(link, session, "NewNet", "correct horse battery")
 st = otastate()
 assert st["wifi"] == "NewNet/correct horse battery"
 assert not any(b"correct horse" in f or b"NewNet" in f for f in link.out)
+with quiet:
+    session = updater.connect(link, key)            # the Pico restarted on the new network: a new session
 updater.send_wifi(link, session, "", "")          # an empty network name turns Wi-Fi off
 assert otastate()["wifi"] == "<off>/<none>"
+with quiet:
+    session = updater.connect(link, key)
 bad = updater.wifi_payload("Net", "short")         # not a valid WPA2 password: refused by the Pico
 frame = session.signed_frame(updater.WIFI, build=lambda c: updater.wifi_encrypt(key, session.nonce, c, bad))
 link.inbox = b""
@@ -275,4 +279,31 @@ perf.PROBES, perf.PROBE_INTERVAL_S = 5, 0.01
 speed = window.speed_work(report)(LiveLink(), key, saved)
 assert "ms round trip" in speed and "lost 0 of 5" in speed, speed
 print("window tasks ok")
+
+# An unanswered COMMIT is not a failure: the Pico may be installing (its answer was lost, or it
+# took longer than the PC waited). Found on hardware in 0.9.0: "Failed" while the Pico updated.
+# install_firmware then checks whether the Pico restarted (a new session nonce) before saying.
+updater.COMMIT_TIMEOUT_S, updater.UNCONFIRMED_RECHECK_S = 0.3, 0.1
+ask(f"init {key.hex()} 0 200 201")
+ask("fwversion 0.8.1")
+lose_installing = LiveLink(lose_reply=lambda r: r[:3] == b"MR\x01")          # INSTALLING never arrives
+session = updater.reach(lose_installing, key)
+before = otastate()
+said = []
+session = updater.install_firmware(lose_installing, key, session, image, say=said.append)
+st = otastate()
+assert st["finished"] == "1" and int(st["restarts"]) == int(before["restarts"]) + 1
+assert any("didn't confirm" in t for t in said) and session.nonce is not None
+print("unanswered commit, but installed: success ok")
+ask(f"init {key.hex()} 0 210 211")
+lose_commit = LiveLink(lambda f: f[:2] == updater.COMMIT)                     # the COMMIT itself is lost
+session = updater.reach(lose_commit, key)
+before = otastate()
+try:
+    updater.install_firmware(lose_commit, key, session, image, say=lambda t: None)
+    raise AssertionError("a Pico that never got the COMMIT can't have installed")
+except updater.UpdateError as e:
+    assert "didn't install it" in str(e) and "keeps its current firmware" in str(e)
+assert otastate()["restarts"] == before["restarts"]
+print("unanswered commit, not installed: failure ok")
 print("ALL OK")

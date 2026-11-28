@@ -13,6 +13,11 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   - **Details:** the Pico's diagnostics.
   - **Cancel** gives up while multiput is still looking for the Pico.
 - **Firmware line:** the Connection tab shows the Pico's firmware version, and whether this multiput brings a newer one.
+### Fixed
+- **Wrongly reported update failures:** an update could say it failed, and that the Pico kept its firmware, while the Pico actually installed it. The Pico's "installing" answer was lost or came after the 5 s multiput waited.
+  - multiput now waits up to 15 s.
+  - Without an answer, it waits for the Pico to come back and checks whether it restarted, so the result it reports is the real one.
+  - Task results are also written to the log.
 ### Changed
 - **Tray menu:** **Update the Pico**, **Speed test** (was Performance test) and **Pico details** (was Pico status) open the window's Connection tab and start the task there.
 - **While a task runs,** the icon's tooltip says what it's doing, e.g. "Busy: updating the Pico".
