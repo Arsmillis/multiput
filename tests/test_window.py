@@ -184,20 +184,81 @@ w._apply(["BEEP=OFF"])
 assert saved_now()["beep"] is False
 print("window pause tab ok")
 
-# Connection tab and header: link switch, the tasks, Pause; greyed out while a task has the Pico.
+# Connection tab and header: link switch, the Pico tasks, Pause; greyed out while a task has the Pico.
 w.link.set("bt")
 w._switch_link()
 time.sleep(0.05)
 assert switched == ["bt"]
-w.task_buttons[0].invoke()
 w.pause_button.invoke()
-assert commanded == [tray.UPDATE, tray.PAUSE]
-app.busy = "--update"
+assert commanded == [tray.PAUSE]
+app.busy = "updating the Pico"
 tick()
 assert str(w.pause_button.cget("state")) == "disabled" and str(w.task_buttons[0].cget("state")) == "disabled"
 app.busy = None
 tick()
 assert str(w.pause_button.cget("state")) == "normal"
+
+# The firmware line follows the version the Pico reported.
+app.state.firmware = "0.3.1"
+tick()
+assert w.firmware_line.cget("text") == f"Firmware 0.3.1: {window.VERSION} is available with this multiput"
+
+# Tasks run through app.run_task (here: captured, and played back as the task thread would).
+started = []
+app.run_task = lambda label, work, done=None: started.append((label, work, done)) or True
+app.cancel_task = lambda: started.append("cancel")
+w.tabs.select(w.tab_frames["connection"])
+# Update firmware: asks first; no firmware file -> explained, nothing started.
+mp.FIRMWARE_DIR = pathlib.Path(tempfile.mkdtemp())
+w._update()
+assert not started and "firmware isn't installed" in w.task_status.cget("text")
+(mp.FIRMWARE_DIR / "multiput.bin").write_bytes(b"image")
+asked = []
+w._confirm = lambda title, text: asked.append(text) or False
+w._update()
+assert not started and f"Install firmware {window.VERSION} on the Pico (it has 0.3.1)?" in asked[0]   # declined
+w._confirm = lambda title, text: True
+w._update()
+label, work, done = started.pop()
+assert label == "updating the Pico" and "looking for the Pico" in w.task_status.cget("text")
+w._report("say", "Sending firmware...")
+w._report("progress", (25, 100))
+tick()
+assert w.task_status.cget("text") == "Sending firmware..." and float(w.task_progress.cget("value")) == 25
+done("Done: the Pico runs firmware 0.9.0.", None)
+tick()
+assert w.task_status.cget("text") == "Finished." and w.task_result.cget("text") == "Done: the Pico runs firmware 0.9.0."
+assert not w.task_progress.winfo_ismapped()
+# A failure is shown as such.
+w._details()
+label, work, done = started.pop()
+done(None, "Couldn't reach the Pico over multiput.local.")
+tick()
+assert w.task_status.cget("text") == "Failed." and "Couldn't reach" in w.task_result.cget("text")
+assert str(w.task_status.cget("style")) == "Error.TLabel"
+# Change Wi-Fi network: checked before anything stops; the password is cleared once sent.
+w._toggle_wifi()
+w.ssid.set("")
+w._send_wifi()
+assert not started and w.task_result.cget("text") == "A Wi-Fi name is required."
+w.ssid.set("HomeNet")
+w.password.set("short")                                                            # not a valid WPA2 password
+w._send_wifi()
+assert not started and "8" in w.task_result.cget("text")
+w.password.set("correct horse")
+w._send_wifi()
+assert started.pop()[0] == "changing the Pico's Wi-Fi network" and w.password.get() == ""
+# Speed test, and Cancel while looking for the Pico.
+w._speed()
+assert started[-1][0] == "testing the speed"
+w.task_cancel.invoke()
+assert started[-1] == "cancel"
+started.clear()
+# The tray menu's Update / Speed test / Details open this tab and start the task.
+w.show("connection", "details")
+tick()
+assert started and started[-1][0] == "asking the Pico for its details" and w.tabs.index("current") == 2
+started.clear()
 print("window connection tab ok")
 
 # Bring to front on another tab, and close.

@@ -150,8 +150,12 @@ updater.send_wifi(link, session, "NewNet", "correct horse battery")
 st = otastate()
 assert st["wifi"] == "NewNet/correct horse battery"
 assert not any(b"correct horse" in f or b"NewNet" in f for f in link.out)
+with quiet:
+    session = updater.connect(link, key)            # the Pico restarted on the new network: a new session
 updater.send_wifi(link, session, "", "")          # an empty network name turns Wi-Fi off
 assert otastate()["wifi"] == "<off>/<none>"
+with quiet:
+    session = updater.connect(link, key)
 bad = updater.wifi_payload("Net", "short")         # not a valid WPA2 password: refused by the Pico
 frame = session.signed_frame(updater.WIFI, build=lambda c: updater.wifi_encrypt(key, session.nonce, c, bad))
 link.inbox = b""
@@ -235,4 +239,71 @@ assert otastate()["wifi"] == "OtherNet/password123"
 assert json.loads((cfg / "settings.json").read_text())["ssid"] == "OtherNet"
 assert b"password123" not in (cfg / "settings.json").read_bytes()
 print("multiput --update ok")
+
+# The window's Pico tasks (window.update_work etc.), as TrayApp.run_task calls them: work(link, key, saved).
+import perf  # noqa: E402
+import window  # noqa: E402
+reports = []
+report = lambda kind, data: reports.append((kind, data))
+ask(f"init {key.hex()} 0 190 191")
+ask("fwversion 0.3.0")
+window.VERSION = "0.9.0"
+before = otastate()
+result = window.update_work(image, report)(LiveLink(), key, {"link": "wifi"})
+st = otastate()
+assert st["finished"] == "1" and st["image"] == image.hex() and int(st["restarts"]) == int(before["restarts"]) + 1
+assert result.startswith("Done: the Pico runs firmware")
+kinds = [k for k, _ in reports]
+assert kinds[0] == "say" and "progress" in kinds and "wait" in kinds                # what the window shows
+assert reports[kinds.index("progress")][1][1] == len(image)
+ask("fwversion 0.2.0")                                                              # before over-the-air updates
+try:
+    window.update_work(image, report)(LiveLink(), key, {})
+    raise AssertionError("0.2.0 firmware can't update in place")
+except updater.UpdateError as e:
+    assert "can't be updated in place" in str(e)
+ask("fwversion 0.3.0")
+saved = {"link": "wifi", "host": "multiput.local"}
+result = window.wifi_work("CafeNet", "espresso123", store, cfg, report)(LiveLink(), key, saved)
+assert otastate()["wifi"] == "CafeNet/espresso123" and "restarting on 'CafeNet'" in result
+assert json.loads((cfg / "settings.json").read_text())["ssid"] == "CafeNet"
+assert b"espresso123" not in (cfg / "settings.json").read_bytes()               # never the password
+try:
+    window.wifi_work("CafeNet", "short", store, cfg, report)(LiveLink(), key, saved)
+    raise AssertionError("an invalid password reached the Pico")
+except ValueError:
+    assert otastate()["wifi"] == "CafeNet/espresso123"
+details = window.details_work(report)(LiveLink(), key, saved)
+assert details.startswith("Firmware 0.3.0 over") and details.endswith("sim")
+perf.PROBES, perf.PROBE_INTERVAL_S = 5, 0.01
+speed = window.speed_work(report)(LiveLink(), key, saved)
+assert "ms round trip" in speed and "lost 0 of 5" in speed, speed
+print("window tasks ok")
+
+# An unanswered COMMIT is not a failure: the Pico may be installing (its answer was lost, or it
+# took longer than the PC waited). Found on hardware in 0.9.0: "Failed" while the Pico updated.
+# install_firmware then checks whether the Pico restarted (a new session nonce) before saying.
+updater.COMMIT_TIMEOUT_S, updater.UNCONFIRMED_RECHECK_S = 0.3, 0.1
+ask(f"init {key.hex()} 0 200 201")
+ask("fwversion 0.8.1")
+lose_installing = LiveLink(lose_reply=lambda r: r[:3] == b"MR\x01")          # INSTALLING never arrives
+session = updater.reach(lose_installing, key)
+before = otastate()
+said = []
+session = updater.install_firmware(lose_installing, key, session, image, say=said.append)
+st = otastate()
+assert st["finished"] == "1" and int(st["restarts"]) == int(before["restarts"]) + 1
+assert any("didn't confirm" in t for t in said) and session.nonce is not None
+print("unanswered commit, but installed: success ok")
+ask(f"init {key.hex()} 0 210 211")
+lose_commit = LiveLink(lambda f: f[:2] == updater.COMMIT)                     # the COMMIT itself is lost
+session = updater.reach(lose_commit, key)
+before = otastate()
+try:
+    updater.install_firmware(lose_commit, key, session, image, say=lambda t: None)
+    raise AssertionError("a Pico that never got the COMMIT can't have installed")
+except updater.UpdateError as e:
+    assert "didn't install it" in str(e) and "keeps its current firmware" in str(e)
+assert otastate()["restarts"] == before["restarts"]
+print("unanswered commit, not installed: failure ok")
 print("ALL OK")

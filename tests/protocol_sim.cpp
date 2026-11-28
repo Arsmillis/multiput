@@ -27,7 +27,16 @@ static bool simWrite(const uint8_t *d, size_t n) { simImage.insert(simImage.end(
 static bool simFinish() { simFinished = simImage.size() == simSize; return simFinished && !simFail; }
 static void simAbort() { simAborts++; simImage.clear(); }
 static bool simSaveWifi(const char *ssid, const char *pass) { simSsid = ssid; simPass = pass; return !simFail; }
-static void simRestartSoon() { simRestarts++; }
+static vector<uint8_t> simKey;
+static int simAllow = 0;
+static uint32_t simSeed1 = 0, simSeed2 = 0;
+// A real Pico reboots shortly after an update or a Wi-Fi change, with a new random session
+// nonce; the PC tells a restart by that. Restart the protocol state the same way here.
+static void simRestartSoon() {
+  simRestarts++;
+  protocol_init(simKey.data(), simAllow, simSeed1 + 7919 * simRestarts, simSeed2 + 7919 * simRestarts);
+  ota_init(simKey.data());
+}
 static uint32_t simNow() { return simTime; }
 
 static vector<uint8_t> unhex(const string &s) {
@@ -51,8 +60,9 @@ int main() {
       int allow;
       uint32_t r1, r2;
       cin >> k >> allow >> r1 >> r2;
-      protocol_init(unhex(k).data(), allow, r1, r2);
-      ota_init(unhex(k).data());
+      simKey = unhex(k), simAllow = allow, simSeed1 = r1, simSeed2 = r2;
+      protocol_init(simKey.data(), allow, r1, r2);
+      ota_init(simKey.data());
       g_ota = {simBegin, simWrite, simFinish, simAbort, simSaveWifi, simRestartSoon, simNow};
       stream.clear();
       cout << "ok\n";

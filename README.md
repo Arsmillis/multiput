@@ -127,13 +127,17 @@ Notifications tell you when multiput loses or regains contact with the Pico, whe
 - **A picture of the controller** that lights up the buttons, triggers and sticks as you press them. Underneath, a line says what actually reaches the console, e.g. *To the console: A ZL*, *Nothing pressed*, or *Paused: the console gets nothing*.
 - **Buttons tab:** what each button sends on the console, plus **Sticky** and **Turbo** boxes. A button's row lights up while you hold it. **Find a button by pressing it** waits for a press on the controller, then opens that button's list. **Reset all** goes back to the defaults.
 - **Pause tab:** the pause combos (**Record a combo** by holding it on the controller, or **Remove** one), the hold time, the keyboard shortcut, and the beep.
-- **Connection tab:** Wi‑Fi or Bluetooth, and buttons for **Update the Pico**, **Speed test**, **Pico details** and **Open log**.
+- **Connection tab:** Wi‑Fi or Bluetooth, and the Pico's firmware version, with whether an update is available. The tasks run right in the tab, with a progress bar and the result underneath:
+  - **Update firmware:** asks first, then installs the firmware that came with multiput, while the Pico stays in the dock. If anything goes wrong, the Pico keeps its current firmware.
+  - **Change Wi‑Fi network:** a network name and password. The password is sent to the Pico encrypted and never saved on the PC.
+  - **Speed test:** measures the current link and says how long a press takes to reach the Pico.
+  - **Details:** the Pico's firmware and diagnostics.
 
 Every change is saved and used at once, with no restart. While the window waits for a press, the console gets no input, so recording a button or combo never reaches the console. The window can stay open while you play, or be closed; multiput keeps running in the tray either way.
 
-**Right-click the icon** for the menu: **Open multiput**, Pause / Resume, Link ▸ Wi‑Fi / Bluetooth, Button mapping (the window's Buttons tab), Update the Pico, Performance test, Pico status, Open log, and Quit.
+**Right-click the icon** for the menu: **Open multiput**, Pause / Resume, Link ▸ Wi‑Fi / Bluetooth, Button mapping (the window's Buttons tab), Update the Pico, Speed test, Pico details (these three open the Connection tab and start there), Open log, and Quit.
 
-Tasks that need the Pico to themselves (update, speed test, Pico details) open in a console window. multiput reconnects by itself when you close that window.
+While a task has the Pico to itself, the console gets no input and the icon shows **W** ("Busy: updating the Pico"). multiput reconnects by itself when the task ends. The console versions are still there (Start menu, or `multiput --update`, `--perf-test`, `--pico-status`).
 
 **Prefer a console window?** Use **Start menu → multiput (console window)**. It shows the same messages as text:
 ```

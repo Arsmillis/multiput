@@ -5,9 +5,9 @@
 The mirroring loop (multiput.run_loop) runs on a worker thread; this module shows its
 status as the tray icon's colour and tooltip, raises notifications for what matters, and
 offers a menu. Clicking the icon opens the multiput window (window.py): live status and
-the settings. Tasks that need the Pico to themselves (update, performance test, status)
-run the console multiput in its own window: the tray releases the link first and takes
-it back when that window closes.
+the settings. Tasks that need the Pico to themselves (update, Wi-Fi change, speed test,
+details) run in the window through TrayApp.run_task: the loop stops, the task gets its own
+link on a thread, and the loop restarts when it ends.
 
 Three layers: TrayState (pure: events -> icon, tooltip, notifications; tested on Linux),
 TrayIcon (the Win32 tray icon and menu, through ctypes; no extra dependencies), TrayApp
@@ -20,10 +20,12 @@ import queue
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 
 import events
 import links
+import updater
 
 GREEN, AMBER, GREY, RED = (0x2E, 0xB8, 0x4F), (0xF0, 0x8C, 0x00), (0x80, 0x80, 0x80), (0xD9, 0x30, 0x25)
 
@@ -34,7 +36,8 @@ class TrayState:
     def __init__(self, link_name="the Pico"):
         self.link_name = link_name
         self.pico, self.controller, self.paused, self.error = None, None, False, None  # controller: its name
-        self.busy = False  # a console task (update, performance test, status) has the Pico
+        self.firmware = None  # the Pico's firmware version, once reported
+        self.busy = None  # what has the Pico to itself meanwhile, e.g. "updating the Pico"
 
     def on_event(self, text, kind, subject=None):
         """Update from an event; returns (title, message, warning) to notify, or None."""
@@ -59,8 +62,10 @@ class TrayState:
         elif kind == events.RESUMED:
             self.paused = False
             return "Resumed", "Sending to the console again.", False
-        elif kind == events.FIRMWARE_UPDATE:
-            return "Pico firmware", text, False
+        elif kind in (events.FIRMWARE_OK, events.FIRMWARE_UPDATE):
+            self.firmware = subject or self.firmware
+            if kind == events.FIRMWARE_UPDATE:
+                return "Pico firmware", text, False
         elif kind == events.WARNING:
             return "multiput", text, True
         return None
@@ -85,7 +90,7 @@ class TrayState:
         if self.error:
             status = f"Stopped: {self.error}"
         elif self.busy:
-            status = "Busy in another window"
+            status = f"Busy: {self.busy}"
         elif self.paused:
             status = "Paused: the console gets no input"
         elif self.pico == "lost":
@@ -104,6 +109,31 @@ class TrayState:
     def tooltip(self):
         """Hovering the icon: multiput, then the status lines."""
         return "\n".join(["multiput", *self.status_lines()])[:127]  # the tray's limit
+
+
+class LogFormat:
+    """The tray's log (multiput.log), easy to scan: a timestamp on every line, a header where
+    each connection attempt or task starts, and the messages within a Pico session indented
+    under the line that started it. clock() gives "HH:MM:SS"."""
+    WIDTH = 52
+
+    def __init__(self, clock=lambda: time.strftime("%H:%M:%S")):
+        self.clock, self.in_session, self.blocks = clock, False, 0
+
+    def header(self, title):
+        """A blank line (except at the top of the file), then the time and title in a rule."""
+        self.in_session, self.blocks = False, self.blocks + 1
+        start = f"{self.clock()} \u2500\u2500 {title} "
+        return ("\n" if self.blocks > 1 else "") + start + "\u2500" * max(3, self.WIDTH - len(start))
+
+    def line(self, text, kind=None):
+        if kind == events.PICO_UP:  # "Pico session started.", "Reconnected to the Pico."
+            self.in_session, prefix = True, ""
+        elif kind == events.PICO_LOST:
+            self.in_session, prefix = False, ""
+        else:
+            prefix = "  > " if self.in_session else ""
+        return f"{self.clock()}  {prefix}{text}"
 
 
 def console_command(*args):
@@ -345,13 +375,20 @@ class TrayApp:
         self.saved = store.load_settings(cfg) or {}
         self.state = TrayState()
         self.worker, self.stop, self.commands = None, None, queue.Queue()
-        self.busy = None  # the console task running, if any
+        self.busy, self.task_cancel, self.task_lock = None, None, threading.Lock()  # see run_task
         self.live, self.window = mp.LiveInput(), None  # what the loop is doing; the multiput window
+        self.log_format = LogFormat()
         self.icon = TrayIcon(self.menu, self.command, on_click=self.open_window)
         events.set_handler(self.on_event)
 
+    def log(self, text, kind=None):
+        print(self.log_format.line(text, kind), flush=True)  # stdout is the log file
+
+    def log_header(self, title):
+        print(self.log_format.header(title), flush=True)
+
     def on_event(self, text, kind, subject=None):
-        print(text, flush=True)  # into the log file
+        self.log(text, kind)
         notification = self.state.on_event(text, kind, subject)  # first: the icon must show the state after the event
         self.icon.refresh(self.state.badge(), self.state.tooltip(), notification)
 
@@ -361,6 +398,7 @@ class TrayApp:
         self.saved = self.store.load_settings(self.cfg) or {}
         self.state.link_name = "Bluetooth" if self.saved.get("link") == "bt" else "Wi-Fi"
         key = self.store.load_key(self.cfg)
+        self.log_header(f"Connecting over {self.state.link_name}")
 
         def work(stop=self.stop):
             try:
@@ -370,7 +408,7 @@ class TrayApp:
                 pass
             except (SystemExit, OSError, ValueError) as e:  # e.g. no Bluetooth port, link error
                 text = str(e.code if isinstance(e, SystemExit) else e)
-                print(f"Error: {text}", flush=True)
+                self.log(f"Error: {text}")
                 self.state.fail(text)
                 self.icon.refresh(self.state.badge(), self.state.tooltip(), ("multiput stopped", text, True))
 
@@ -384,39 +422,64 @@ class TrayApp:
             self.worker = None
         self.mp.release_single_instance()
 
-    def run_console(self, args):
-        """Run a console multiput task (update, performance test, Pico status) in its own
-        window. The loop stops meanwhile, since the task needs the Pico, and restarts
-        afterwards with the saved settings."""
-        if self.busy:
-            return
-        self.busy = args[0]
+    def run_task(self, label, work, done=None):
+        """Run work(link, key, saved) with the Pico to itself (an update, a speed test...): the
+        loop stops meanwhile and restarts afterwards with the saved settings. Everything slow
+        happens on the task's own thread; done(result, error) is called there at the end
+        (error: a message, or None). False if another task is running."""
+        with self.task_lock:
+            if self.busy:
+                return False
+            self.busy, self.task_cancel = label, threading.Event()
         was_paused = self.state.paused
-        self.stop_worker()
-        self.state = TrayState(self.state.link_name)
-        self.state.busy = True
-        self.icon.refresh(self.state.badge(), self.state.tooltip())
+        self.log_header(f"{label[:1].upper()}{label[1:]}")
 
-        def wait():
+        def run():
+            result = error = None
             try:
-                subprocess.run(console_command(*args), creationflags=subprocess.CREATE_NEW_CONSOLE)
+                self.stop_worker()
+                self.state = TrayState(self.state.link_name)
+                self.state.busy = label
+                self.icon.refresh(self.state.badge(), self.state.tooltip())
+                saved = self.store.load_settings(self.cfg) or {}
+                link = self.mp.open_link(self.args, self.cfg, saved, self.task_cancel)
+                try:
+                    result = work(link, self.store.load_key(self.cfg), saved)
+                finally:
+                    link.close()
+            except links.Stopped:
+                error = "Cancelled."
+            except (updater.UpdateError, ValueError, OSError) as e:
+                error = str(e)
+            except SystemExit as e:  # e.g. no Bluetooth port
+                error = str(e.code)
             finally:
+                self.log(("Failed: " + error) if error else (result or "Done."))
                 self.busy = None
                 self.state = TrayState(self.state.link_name)  # not busy: shown until the loop reports in
                 self.icon.refresh(self.state.badge(), self.state.tooltip())
                 self.start_worker()
                 if was_paused:  # stay paused across the restart
                     self.commands.put("pause")
+                if done:
+                    done(result, error)
 
-        threading.Thread(target=wait, daemon=True).start()
+        threading.Thread(target=run, daemon=True).start()
+        return True
 
-    def open_window(self, tab=None):
-        """Show the multiput window (making it if needed), on `tab` ("buttons", "pause", ...)."""
+    def cancel_task(self):
+        """Give up a task that is still looking for the Pico (any thread)."""
+        if self.task_cancel:
+            self.task_cancel.set()
+
+    def open_window(self, tab=None, action=None):
+        """Show the multiput window (making it if needed), on `tab` ("buttons", "pause",
+        "connection"), and start `action` there ("update", "speed", "details")."""
         if self.window and not self.window.closed:
-            self.window.show(tab)
+            self.window.show(tab, action)
         else:
             import window  # Tk loads only when the window is first opened
-            self.window = window.Window(self, tab).start()
+            self.window = window.Window(self, tab, action).start()
 
     def apply_settings(self, tokens):
         """Change the saved settings with `multiput --remap`-style tokens and have the running
@@ -453,8 +516,8 @@ class TrayApp:
             (MAPPING, "Button mapping", 0),
             None,
             (UPDATE, "Update the Pico", busy),
-            (PERF, "Performance test", busy),
-            (STATUS, "Pico status", busy),
+            (PERF, "Speed test", busy),
+            (STATUS, "Pico details", busy),
             (LOG, "Open log", 0),
             None,
             (QUIT, "Quit", 0),
@@ -469,12 +532,8 @@ class TrayApp:
             self.open_window()
         elif command == MAPPING:
             self.open_window("buttons")
-        elif command == UPDATE:
-            self.run_console(["--update"])
-        elif command == PERF:
-            self.run_console(["--perf-test"])
-        elif command == STATUS:
-            self.run_console(["--pico-status"])
+        elif command in (UPDATE, PERF, STATUS):  # done in the window's Connection tab
+            self.open_window("connection", {UPDATE: "update", PERF: "speed", STATUS: "details"}[command])
         elif command == LOG:
             os.startfile(self.log_path)
         elif command == QUIT:
