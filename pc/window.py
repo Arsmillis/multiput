@@ -216,13 +216,14 @@ class Window:
                                 ).grid(row=i, column=col)
             self.rows[xbox] = (label, switch, combo, sticky, turbo)
 
-        # Where people look when the Xbox button also brings up Steam or Game Bar on the PC.
+        # Where people look when the Guide button also brings up Steam or Game Bar on the PC.
         home = ttk.Frame(f, padding=(0, 10, 0, 0))
         home.grid(row=len(c.XBOX_BUTTONS) + 2, column=0, columnspan=4, sticky="we")
         ttk.Label(home, wraplength=self._px(390), style="Hint.TLabel", justify="left",
-                  text="Xbox button also opens Steam or Game Bar on the PC? Turn that off on the PC: in Steam, "
-                       "Settings > Controller > Guide Button Focuses Steam; in Windows, Settings > Gaming > "
-                       "Xbox Game Bar. Or set XBOX to NONE and give HOME to another button."
+                  text="The Guide button (Xbox, PS or Home) also opens Steam or Game Bar on the PC? Turn that "
+                       "off on the PC: in Steam, Settings > Controller > Advanced Settings > Guide Button Focuses "
+                       "Steam; in Windows, Settings > Gaming > Xbox Game Bar. Or set XBOX to NONE and give HOME "
+                       "to another button."
                   ).pack(anchor="w")
         self.home_help = ttk.Label(home, text="How to fix it", style="Link.TLabel", cursor="hand2")
         self.home_help.pack(anchor="w", pady=(2, 0))

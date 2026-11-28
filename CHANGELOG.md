@@ -4,7 +4,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## [Unreleased]
 
-## [0.8.0] - 2026-11-27
+## [0.8.0] - 2026-11-28
 ### Added
 - **The multiput window:** click the tray icon (or choose **Open multiput** in its menu) to see and change everything in one place.
   - **Live view:** the status, the controller in use, a picture of the controller that lights up what you press (buttons, triggers, sticks), and a line saying what reaches the console.
@@ -12,7 +12,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   - **Pause tab:** record or remove pause combos, the hold time, the keyboard shortcut, and the beep.
   - **Connection tab:** Wi‑Fi or Bluetooth, plus Update the Pico, Speed test, Pico details and Open log.
   - **No restart needed:** every change is saved and used at once. While the window waits for a press, the console gets no input.
-  - **Home button help:** the Buttons tab explains what to do when the Xbox button also opens Steam or Game Bar on the PC, with a **How to fix it** link to the README. The console mapping editor shows the same hint.
+  - **Guide button help:** the Buttons tab explains what to do when the Guide button (Xbox, PS or Home) also opens Steam or Game Bar on the PC, with a **How to fix it** link to the README. The console mapping editor shows the same hint.
 ### Changed
 - The tray menu's **Button mapping** opens the window's Buttons tab instead of a console editor. A left click on the icon opens the window; a right click shows the menu.
 

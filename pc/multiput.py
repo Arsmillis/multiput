@@ -300,7 +300,8 @@ def edit_mapping(cfg, saved, read=None, keyboard=msvcrt):
     print(f"Switch names: {' '.join(SWITCH_BUTTONS)}")
     print("Examples: A=B B=A | PAUSE=VIEW+MENU,XBOX | PAUSE_HOLD=0 (tap) | PAUSE_KEY=CTRL+ALT+P or NONE")
     print("          BEEP=OFF | STICKY=A,LT | TURBO=B | reset (everything back to the default)")
-    print("Xbox button also opens Steam or Game Bar on the PC? Turn that off on the PC, or use XBOX=NONE VIEW=HOME.")
+    print("Guide button (Xbox, PS or Home) also opens Steam or Game Bar on the PC? Turn that off on the PC,")
+    print("  or send HOME from another button: XBOX=NONE VIEW=HOME.")
     print(f"  How: {HOME_BUTTON_HELP}")
     pressing = read and keyboard
     if pressing:
