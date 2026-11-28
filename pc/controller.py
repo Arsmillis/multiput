@@ -358,3 +358,13 @@ def build_report(g, mapping=None, ignore=(), down=None):
     return struct.pack("<HBBBBBB", buttons, hat,
                        axis(g.sThumbLX), axis(g.sThumbLY, True),
                        axis(g.sThumbRX), axis(g.sThumbRY, True), 0)
+
+
+HAT_NAMES = {0: ("UP",), 1: ("UP", "RIGHT"), 2: ("RIGHT",), 3: ("DOWN", "RIGHT"), 4: ("DOWN",),
+             5: ("DOWN", "LEFT"), 6: ("LEFT",), 7: ("UP", "LEFT")}
+
+
+def report_buttons(report):
+    """The Switch buttons a report presses (SWITCH_BUTTONS names, then d-pad directions)."""
+    buttons, hat = struct.unpack_from("<HB", report)
+    return [name for name, bit in SWITCH_BUTTONS.items() if bit and buttons & bit] + list(HAT_NAMES.get(hat, ()))

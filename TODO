@@ -1,4 +1,6 @@
-* Better UI
+* Better UI (the multiput window since 0.8.0)
+  - Pico tasks in the window with progress (update, change Wi-Fi, speed test, details) instead of console windows
+  - First-time setup as guided steps in the window
 * Running on MacOS & Linux
   - Only XInput, the Windows Bluetooth COM-port detection and the installer are Windows-specific; protocol and links are portable
 * More controllers (SDL since 0.7.0)

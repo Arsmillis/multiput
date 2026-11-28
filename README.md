@@ -122,17 +122,18 @@ Double-click the **multiput** desktop shortcut. multiput starts in the **system 
 
 Notifications tell you when multiput loses or regains contact with the Pico, when you pause or resume, when the controller disconnects, and when the Pico's firmware should be updated.
 
-**Click the icon** for the menu:
-- Pause / Resume
-- Link ▸ Wi‑Fi / Bluetooth
-- Button mapping
-- Update the Pico
-- Performance test
-- Pico status
-- Open log
-- Quit
+**Click the icon** to open the **multiput window**:
+- **At the top:** the status (the same letter and colour as the icon), the controller in use, and a **Pause / Resume** button.
+- **A picture of the controller** that lights up the buttons, triggers and sticks as you press them. Underneath, a line says what actually reaches the console, e.g. *To the console: A ZL*, *Nothing pressed*, or *Paused: the console gets nothing*.
+- **Buttons tab:** what each button sends on the console, plus **Sticky** and **Turbo** boxes. A button's row lights up while you hold it. **Find a button by pressing it** waits for a press on the controller, then opens that button's list. **Reset all** goes back to the defaults.
+- **Pause tab:** the pause combos (**Record a combo** by holding it on the controller, or **Remove** one), the hold time, the keyboard shortcut, and the beep.
+- **Connection tab:** Wi‑Fi or Bluetooth, and buttons for **Update the Pico**, **Speed test**, **Pico details** and **Open log**.
 
-Tasks that need the Pico to themselves (update, performance test, status) open in a console window. multiput reconnects by itself when you close that window.
+Every change is saved and used at once, with no restart. While the window waits for a press, the console gets no input, so recording a button or combo never reaches the console. The window can stay open while you play, or be closed; multiput keeps running in the tray either way.
+
+**Right-click the icon** for the menu: **Open multiput**, Pause / Resume, Link ▸ Wi‑Fi / Bluetooth, Button mapping (the window's Buttons tab), Update the Pico, Performance test, Pico status, Open log, and Quit.
+
+Tasks that need the Pico to themselves (update, speed test, Pico details) open in a console window. multiput reconnects by itself when you close that window.
 
 **Prefer a console window?** Use **Start menu → multiput (console window)**. It shows the same messages as text:
 ```
@@ -144,7 +145,7 @@ Controller connected: Xbox-compatible controller (slot 0).
 
 **Firmware version:** when it connects, multiput shows the Pico's firmware version, and tells you if it's older than multiput and how to update it (normally **multiput update**, with the Pico staying where it is).
 
-**Change the mapping without restarting:** use **Button mapping** in the tray menu, or press **M** in the console window (see [Mapping](#mapping)).
+**Change the mapping without restarting:** use the multiput window (click the tray icon), or press **M** in the console window (see [Mapping](#mapping)).
 
 To stop, choose **Quit** in the tray menu, or close the console window. You can start multiput before the Pico is plugged in; it keeps looking until it finds it.
 
@@ -167,7 +168,7 @@ Every packet is signed with a key that only your PC and your Pico have (HMAC‑S
 ## Mapping
 Buttons map by label by default (Xbox A → Switch A, B → B, X → X, Y → Y). LB/RB → L/R, LT/RT → ZL/ZR, View → −, Menu → +, stick clicks → stick clicks, Xbox button → Home.
 
-**Remapping:** while multiput is running, choose **Button mapping** in the tray menu, or press **M** in the console window. Otherwise, open **Start menu → multiput button mapping** (or run `multiput --remap`). It shows the current mapping and lets you type changes until you press Enter on an empty line. Changes are saved straight away. With **M**, they also take effect immediately; the Switch gets no input while the editor is open. Otherwise they're used the next time multiput starts.
+**Remapping:** the easiest way is the multiput window: click the tray icon, then use the **Buttons** and **Pause** tabs (see [Use](#use)). In the console window, press **M**. Otherwise, open **Start menu → multiput button mapping** (or run `multiput --remap`). It shows the current mapping and lets you type changes until you press Enter on an empty line. Changes are saved straight away. With **M**, they also take effect immediately; the Switch gets no input while the editor is open. Otherwise they're used the next time multiput starts.
 
 **Prefer pressing to typing?** With the editor open, press the Xbox button you want to change on the controller, then pick what it should send from a numbered list. To record a pause combo, type **P**, hold the combo on the controller, and let go (Esc cancels). The console gets no input while the editor is open.
 

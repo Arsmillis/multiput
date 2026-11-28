@@ -20,7 +20,7 @@ multiput sends one controller's input to the PC and a console at once:
 
 ## Commands
 The repo is on a Windows drive (`S:\Projects\multiput`, which WSL sees as `/mnt/s/Projects/multiput`), so WSL and Windows share it.
-- **Tests (WSL):** `tools/run_tests.sh` runs all the suites. They need gcc/g++ and the arduino-pico core in `~/.arduino15`.
+- **Tests (WSL):** `tools/run_tests.sh` runs all the suites. They need gcc/g++ and the arduino-pico core in `~/.arduino15`. The window's Tk part only runs with Windows Python: `cmd.exe /c "build\venv\Scripts\python tests\test_window.py"` (also part of the full build).
 - **Full build (from WSL):** `cmd.exe /c "tools\build.bat"`. It builds the firmware, runs the tests, then builds `multiput.exe`, `multiputw.exe` and the installer. Output goes to `build/` (git-ignored), with logs in `build/logs/`.
 - **Firmware only:** `tools/build_firmware.sh`.
 - **From source on Windows:** `py pc\multiput.py` (console), or `pythonw pc\multiput.py --tray`. Bluetooth needs pyserial and non-Xbox controllers need pysdl2 + pysdl2-dll; `build\venv\Scripts\python.exe` has them.

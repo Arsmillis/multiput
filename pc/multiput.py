@@ -364,6 +364,25 @@ class Controls:
         return " or ".join(ways) or "off"
 
 
+class LiveInput:
+    """What the loop is doing right now, for the tray's window: a snapshot it replaces on
+    every poll (one attribute, so readers never see half an update). The window sets
+    `capturing` while it records a button press: the loop then sends nothing pressed and
+    ignores pause combos and sticky/turbo, so recording never reaches the console."""
+
+    def __init__(self):
+        self.capturing = False
+        self.snapshot = None  # None until the loop runs; then a dict, see publish()
+
+    def publish(self, connected, gamepad=None, down=frozenset(), report=NEUTRAL_REPORT, paused=False):
+        g = gamepad
+        self.snapshot = {
+            "connected": connected, "down": frozenset(down), "paused": paused, "report": report,
+            "buttons": g.wButtons if g else 0, "triggers": (g.bLeftTrigger, g.bRightTrigger) if g else (0, 0),
+            "sticks": (g.sThumbLX, g.sThumbLY, g.sThumbRX, g.sThumbRY) if g else (0, 0, 0, 0),
+        }
+
+
 def edit_while_running(cfg, saved, controls, session):
     """M key in the multiput window: edit the mapping and settings, then use them straight
     away. Returns the new Controls."""
@@ -477,11 +496,12 @@ def main():
     run_loop(args, cfg, saved, None if args.insecure else store.load_key(cfg), keyboard=msvcrt)
 
 
-def run_loop(args, cfg, saved, key, stop=None, commands=None, keyboard=None, controllers=None):
+def run_loop(args, cfg, saved, key, stop=None, commands=None, keyboard=None, controllers=None, live=None):
     """Mirror the controller to the Pico until `stop` (threading.Event) is set.
     commands: a queue.Queue of "pause" (toggle, like the keyboard shortcut; the tray's Pause
-    item). keyboard: msvcrt in the console
-    (M opens the mapping editor); None in the tray. Status goes through events.say()."""
+    item) and "reload" (the settings file changed, e.g. in the tray's window: use it now).
+    keyboard: msvcrt in the console (M opens the mapping editor); None in the tray.
+    live: a LiveInput the loop keeps up to date (the tray's window). Status goes through events.say()."""
     link = open_link(args, cfg, saved, stop)  # may fail or be stopped: nothing to release yet
     session = Session(link, key)
     # From here on, the finally below releases these (the keyboard shortcut, SDL) on this thread.
@@ -520,6 +540,13 @@ def run_loop(args, cfg, saved, key, stop=None, commands=None, keyboard=None, con
                 command = commands.get_nowait()
                 if command == "pause":
                     toggled = not toggled
+                elif command == "reload":
+                    saved.clear()
+                    saved.update(store.load_settings(cfg) or {})  # the file is the source of truth
+                    controls = Controls(saved, controls)
+                    if controls.hotkey.error:
+                        events.say(f"Keyboard shortcut not available: {controls.hotkey.error}.", events.WARNING)
+                    last_report = None  # send the current state with the new settings right away
             if keyboard and keyboard.kbhit() and keyboard.getwch().lower() == "m":
                 controls = edit_while_running(cfg, saved, controls, session)
                 last_report = None  # send the current state with the new settings right away
@@ -536,7 +563,8 @@ def run_loop(args, cfg, saved, key, stop=None, commands=None, keyboard=None, con
             if toggled:
                 controls.pause.toggle()
             down = pressed(state.Gamepad) if ok else set()
-            if (ok and controls.pause.update(down, now)) or toggled:
+            capturing = live is not None and live.capturing  # the window is recording a press
+            if (ok and not capturing and controls.pause.update(down, now)) or toggled:
                 if controls.pause.paused:
                     events.say(f"Paused: the Switch gets no input (the PC still does). To resume: "
                                f"{controls.describe_pause(saved)}.", events.PAUSED)
@@ -544,14 +572,18 @@ def run_loop(args, cfg, saved, key, stop=None, commands=None, keyboard=None, con
                     events.say("Resumed: sending to the Switch again.", events.RESUMED)
                 beep(controls.pause.paused, controls.beep)
             if not ok:
+                if live:
+                    live.publish(False, paused=controls.pause.paused)
                 time.sleep(POLL_S)  # no packets: the Pico releases everything after its timeout
                 continue
-            held = controls.modes.apply(down, now)
-            if controls.pause.paused:
+            held = down if capturing else controls.modes.apply(down, now)  # a recorded press mustn't toggle sticky
+            if controls.pause.paused or capturing:
                 report = NEUTRAL_REPORT  # still sent, so the link stays alive
             else:
                 # While a pause combo is held, keep its buttons off the Switch.
                 report = build_report(state.Gamepad, controls.mapping, controls.pause.held_buttons(down), held)
+            if live:
+                live.publish(True, state.Gamepad, down, report, controls.pause.paused)
             # Send on any change (turbo changes the report while the controller is still) and as a keepalive.
             if session.ready and (report != last_report or now - last_sent >= KEEPALIVE_S):
                 session.send(report)
