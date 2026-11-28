@@ -25,11 +25,12 @@ For why the Pico W, its hardware requirements, and the end-to-end flow, see [doc
   - [Use](#use)
   - [Security](#security)
   - [Mapping](#mapping)
+    - [The Guide Button (Xbox, PS, and Home buttons)](#the-guide-button-xbox-ps-and-home-buttons)
   - [Notes](#notes)
   - [Wi-Fi or Bluetooth](#wi-fi-or-bluetooth)
   - [Building from source](#building-from-source)
   - [Repository](#repository)
-- [License](#license)
+  - [License](#license)
 
 ## Personal Intro & AI Use
 
@@ -54,34 +55,34 @@ thing I work on in my free time. Please keep that in mind for those of you that 
 to AI usage. I understand not liking AI -- I have my own reservations -- but it still has its appropriate uses.
 
 ## Tested consoles
-| Console | Status | Notes |
-|---|---|---|
+| Console                        | Status            | Notes                                                                                                                                            |
+| ------------------------------ | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **Nintendo Switch 2** (docked) | **Works**, tested | Pico in a USB port on the dock; it appears as a wired HORIPAD S controller. No console settings needed. Tested 2026-11 over Wi‑Fi and Bluetooth. |
-| Nintendo Switch 2 (handheld) | Not tested | Would need a USB‑C OTG adapter on the console's USB‑C port. |
-| Nintendo Switch (original) | Not tested | It accepts the same HORIPAD wired controllers, so it's expected to work. |
-| PlayStation, Xbox | Not possible | These consoles only accept controllers with a licensed authentication chip. |
+| Nintendo Switch 2 (handheld)   | Not tested        | Would need a USB‑C OTG adapter on the console's USB‑C port.                                                                                      |
+| Nintendo Switch (original)     | Not tested        | It accepts the same HORIPAD wired controllers, so it's expected to work.                                                                         |
+| PlayStation, Xbox              | Not possible      | These consoles only accept controllers with a licensed authentication chip.                                                                      |
 
 If you try multiput on another console, open an issue with what worked and what didn't.
 
 ## Controllers
-| Controller | Read through | Status |
-|---|---|---|
-| **Xbox** (One, Series X\|S, 360, Elite) and other XInput pads | XInput (built into Windows) | **Works**, tested |
-| PlayStation (DualShock 4, DualSense) | SDL | **Works**, tested (DualShock 4) |
-| Nintendo Switch Pro Controller | SDL | **Works**, tested |
-| 8BitDo and other generic pads | SDL, if its controller database knows the pad | **Works**, tested with an 8BitDo |
+| Controller                                                    | Read through                                  | Status                           |
+| ------------------------------------------------------------- | --------------------------------------------- | -------------------------------- |
+| **Xbox** (One, Series X\|S, 360, Elite) and other XInput pads | XInput (built into Windows)                   | **Works**, tested                |
+| PlayStation (DualShock 4, DualSense)                          | SDL                                           | **Works**, tested (DualShock 4)  |
+| Nintendo Switch Pro Controller                                | SDL                                           | **Works**, tested                |
+| 8BitDo and other generic pads                                 | SDL, if its controller database knows the pad | **Works**, tested with an 8BitDo |
 
 multiput uses the first controller that connects, checking Xbox controllers first, and keeps it until it disconnects. `--controller N` pins one Xbox controller and ignores the others. A controller whose button layout SDL doesn't know is reported once in the status messages and left out.
 
 Every controller uses the Xbox button names in the [mapping](#mapping), by position:
 
-| Xbox name | PlayStation | Switch Pro |
-|---|---|---|
-| `A` `B` `X` `Y` | Cross, Circle, Square, Triangle | A, B, X, Y (by label, so each presses the same button on the Switch) |
-| `LB` `RB` / `LT` `RT` | L1 R1 / L2 R2 | L R / ZL ZR |
-| `VIEW` `MENU` | Share (Create), Options | −, + |
-| `LS` `RS` | L3, R3 | stick clicks |
-| `XBOX` | PS | Home |
+| Xbox name             | PlayStation                     | Switch Pro                                                           |
+| --------------------- | ------------------------------- | -------------------------------------------------------------------- |
+| `A` `B` `X` `Y`       | Cross, Circle, Square, Triangle | A, B, X, Y (by label, so each presses the same button on the Switch) |
+| `LB` `RB` / `LT` `RT` | L1 R1 / L2 R2                   | L R / ZL ZR                                                          |
+| `VIEW` `MENU`         | Share (Create), Options         | −, +                                                                 |
+| `LS` `RS`             | L3, R3                          | stick clicks                                                         |
+| `XBOX`                | PS                              | Home                                                                 |
 
 With Steam running, Steam Input may present a PlayStation or Switch Pro controller as an Xbox controller. multiput then reads it through XInput, which works the same.
 
@@ -188,14 +189,25 @@ reset                everything back to the default
 ```
 You can also pass them straight on the command line, e.g. `multiput --remap A=B B=A PAUSE=VIEW+MENU,XBOX`. From a source checkout use `py pc\multiput.py --remap`; for an installed copy without the shortcut, use `"%LOCALAPPDATA%\Programs\multiput\multiput.exe" --remap`.
 
-| | Names |
-|---|---|
-| **Xbox** | `A` `B` `X` `Y` `LB` `RB` `LT` `RT` `VIEW` `MENU` `LS` `RS` `XBOX` |
+|            | Names                                                                                      |
+| ---------- | ------------------------------------------------------------------------------------------ |
+| **Xbox**   | `A` `B` `X` `Y` `LB` `RB` `LT` `RT` `VIEW` `MENU` `LS` `RS` `XBOX`                         |
 | **Switch** | `A` `B` `X` `Y` `L` `R` `ZL` `ZR` `MINUS` `PLUS` `LSTICK` `RSTICK` `HOME` `CAPTURE` `NONE` |
 
 **Sticky and turbo** help when holding or repeatedly pressing a button is hard. A sticky button stays held on the Switch until you tap it again. It's released if the controller disconnects, and stays held while paused. A turbo button repeats while you hold it. A button can't be both. Keyboard shortcuts need Ctrl, Alt or Win with a letter or digit, so they don't interfere with typing. F1–F24, Pause, Scroll Lock, Insert, Home, End, Page Up and Page Down also work, with or without modifiers.
 
 The d-pad and sticks always map straight across. Pause combos, sticky and turbo use Xbox (physical) button names, whatever those buttons are remapped to, and a combo's buttons aren't sent to the Switch while it's held. Remapping only affects the Switch; PC games still see the controller as it is.
+
+### The Guide Button (Xbox, PS, and Home buttons)
+The Guide button (Xbox, PS, or Home buttons depending on controller) presses "Home" on the console, but the PC sees the same press. Steam may jump to the front, or Xbox Game Bar may open, which breaks your flow. Since multiput only reads the controller, so it can't hide a press from the PC. Two ways to fix it:
+
+**Option 1: stop the PC reacting to the button.** The press then still reaches Home on the console.
+- **Steam:** Steam → **Settings** → **Controller** → **Advanced Settings** → turn off **Guide Button Focuses Steam**. This also covers PlayStation and Switch Pro controllers while Steam Input is on.
+- **Xbox Game Bar:** Windows **Settings** → **Gaming** → **Xbox Game Bar** → turn off **Allow your controller to open Game Bar**. On Windows 10 it's called **Open Xbox Game Bar using this button on a controller**.
+
+The button then does nothing on the PC. Most games don't use it.
+
+**Option 2: send Home from another button,** if you want the PC to keep its Guide button. Set the Xbox (or PS5 or Home) button to send nothing to the Switch, and give `HOME` to a button you can spare, e.g. `multiput --remap XBOX=NONE VIEW=HOME`, or the same on the multiput window's **Buttons** tab. Press View for the Switch's Home: the PC doesn't react to View. The Xbox button keeps working on the PC and sends nothing to the Switch. View no longer sends − to the Switch.
 
 ## Notes
 - If no valid input arrives for 250 ms (Wi‑Fi hiccup, multiput closed, controller off), the Pico releases every input, so buttons never get stuck. If the Pico loses Wi‑Fi, it keeps retrying in the background (every 10 s) without disturbing Bluetooth. multiput notices within about 4 s when the Pico stops answering, and reconnects on its own, even if the Pico came back with a new IP address or the Bluetooth link dropped.
@@ -229,11 +241,11 @@ This runs three steps and stops at the first failure:
 Everything the build prints is also saved to `build\logs\build.log`, which is replaced on each run. The full compiler output for the firmware is in `build\logs\firmware.log`; the terminal shows only errors and warnings from multiput's own files.
 
 **Run a single step:**
-| Step | Command |
-|---|---|
-| Firmware only (WSL) | `tools/build_firmware.sh` |
-| Tests only (WSL) | `tools/run_tests.sh` |
-| Installer only (Windows; needs the firmware) | `tools\build_installer.bat` |
+| Step                                         | Command                                                                                                                                                                                                               |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Firmware only (WSL)                          | `tools/build_firmware.sh`                                                                                                                                                                                             |
+| Tests only (WSL)                             | `tools/run_tests.sh`                                                                                                                                                                                                  |
+| Installer only (Windows; needs the firmware) | `tools\build_installer.bat`                                                                                                                                                                                           |
 | Run from source without installing (Windows) | `py pc\multiput.py --setup`, then `py pc\multiput.py`, or double-click `multiput.bat`. Bluetooth also needs `py -m pip install pyserial`, and controllers other than Xbox need `py -m pip install pysdl2 pysdl2-dll`. |
 
 **After building:** run `build\installer\multiput-setup-<version>.exe` and follow the [Install steps](#steps), the same as a downloaded install.
@@ -244,14 +256,14 @@ Everything the build prints is also saved to `build\logs\build.log`, which is re
 See [Development](docs/development.md) for building from the Arduino IDE, every command-line option, and a file-by-file map.
 
 ## Repository
-| Folder | What's in it |
-|---|---|
-| `pc/` | The Windows program (`multiput.exe`); `multiput.py` is the entry point. |
-| `pico/multiput_pico/` | The Pico W firmware (an Arduino sketch). |
-| `tools/` | Build scripts: `build_firmware.sh` (WSL/Linux) and `build_installer.bat` (Windows). |
-| `tests/` | Protocol and setup tests. |
-| `docs/` | [How it works](docs/how-it-works.md): why a Pico W, hardware requirements, and what happens to one button press. [Performance](docs/performance.md): measured Wi‑Fi and Bluetooth delay, and how to test yours. [Development](docs/development.md): command-line options, running from source, building, tests, and a file-by-file map. |
-| `build/` | Everything generated: firmware, exe, installer (git-ignored). |
+| Folder                | What's in it                                                                                                                                                                                                                                                                                                                            |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pc/`                 | The Windows program (`multiput.exe`); `multiput.py` is the entry point.                                                                                                                                                                                                                                                                 |
+| `pico/multiput_pico/` | The Pico W firmware (an Arduino sketch).                                                                                                                                                                                                                                                                                                |
+| `tools/`              | Build scripts: `build_firmware.sh` (WSL/Linux) and `build_installer.bat` (Windows).                                                                                                                                                                                                                                                     |
+| `tests/`              | Protocol and setup tests.                                                                                                                                                                                                                                                                                                               |
+| `docs/`               | [How it works](docs/how-it-works.md): why a Pico W, hardware requirements, and what happens to one button press. [Performance](docs/performance.md): measured Wi‑Fi and Bluetooth delay, and how to test yours. [Development](docs/development.md): command-line options, running from source, building, tests, and a file-by-file map. |
+| `build/`              | Everything generated: firmware, exe, installer (git-ignored).                                                                                                                                                                                                                                                                           |
 
 `multiput.bat` in the root runs multiput from source without installing it.
 
