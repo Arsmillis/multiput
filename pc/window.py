@@ -21,9 +21,11 @@ import queue
 import sys
 import threading
 import time
+import webbrowser
 
 import controller as c
 import tray
+from version import HOME_BUTTON_HELP
 
 CAPTURE_TIMEOUT_S = 30
 TICK_MS = 33  # ~30 updates a second
@@ -137,6 +139,7 @@ class Window:
         style.configure("Error.TLabel", foreground="#C5221F")
         style.configure("Lit.TLabel", background=LIT, foreground="white")
         style.configure("TNotebook.Tab", padding=(12, 4))
+        style.configure("Link.TLabel", foreground="#1A73E8", font=("Segoe UI", 9, "underline"))
         self.capture, self.capture_kind, self.capture_until = None, None, 0
         self.shown_state, self.message_until = None, 0
         self._build()
@@ -212,6 +215,18 @@ class Window:
                 ttk.Checkbutton(f, variable=var, command=lambda x=xbox, m=mode, v=var: self._set_mode(x, m, v.get())
                                 ).grid(row=i, column=col)
             self.rows[xbox] = (label, switch, combo, sticky, turbo)
+
+        # Where people look when the Xbox button also brings up Steam or Game Bar on the PC.
+        home = ttk.Frame(f, padding=(0, 10, 0, 0))
+        home.grid(row=len(c.XBOX_BUTTONS) + 2, column=0, columnspan=4, sticky="we")
+        ttk.Label(home, wraplength=self._px(390), style="Hint.TLabel", justify="left",
+                  text="Xbox button also opens Steam or Game Bar on the PC? Turn that off on the PC: in Steam, "
+                       "Settings > Controller > Guide Button Focuses Steam; in Windows, Settings > Gaming > "
+                       "Xbox Game Bar. Or set XBOX to NONE and give HOME to another button."
+                  ).pack(anchor="w")
+        self.home_help = ttk.Label(home, text="How to fix it", style="Link.TLabel", cursor="hand2")
+        self.home_help.pack(anchor="w", pady=(2, 0))
+        self.home_help.bind("<Button-1>", lambda e: webbrowser.open(HOME_BUTTON_HELP))
 
     def _build_pause(self, f):
         tk, ttk = self.tk, self.ttk

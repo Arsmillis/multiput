@@ -125,6 +125,13 @@ w._reset()
 assert saved_now() == {"link": "wifi", "host": "multiput.local"}
 assert w.rows["LB"][1].get() == "L" and w.rows["A"][4].get() is False              # back to the defaults
 drain()
+# The Buttons tab explains the Xbox button opening Steam or Game Bar, and links to the fix.
+opened_urls = []
+window.webbrowser.open = opened_urls.append
+w.home_help.event_generate("<Button-1>")
+root.update()
+assert opened_urls == [window.HOME_BUTTON_HELP] and window.HOME_BUTTON_HELP.endswith(
+    "#the-home-button-opens-steam-or-game-bar-on-the-pc")
 print("window buttons tab ok")
 
 # Find a button by pressing it: the console gets nothing meanwhile; the row's dropdown gets focus.

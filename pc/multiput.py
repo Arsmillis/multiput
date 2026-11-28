@@ -45,7 +45,7 @@ from perf import run_perf_test
 from updater import connect, pico_status, run_update
 from protocol import Session
 from setup_wizard import run_setup
-from version import BANNER, VERSION
+from version import BANNER, HOME_BUTTON_HELP, VERSION
 
 POLL_S = 0.001      # how often we read the controller
 KEEPALIVE_S = 0.05  # resend unchanged state this often (Pico times out at 250 ms)
@@ -300,6 +300,8 @@ def edit_mapping(cfg, saved, read=None, keyboard=msvcrt):
     print(f"Switch names: {' '.join(SWITCH_BUTTONS)}")
     print("Examples: A=B B=A | PAUSE=VIEW+MENU,XBOX | PAUSE_HOLD=0 (tap) | PAUSE_KEY=CTRL+ALT+P or NONE")
     print("          BEEP=OFF | STICKY=A,LT | TURBO=B | reset (everything back to the default)")
+    print("Xbox button also opens Steam or Game Bar on the PC? Turn that off on the PC, or use XBOX=NONE VIEW=HOME.")
+    print(f"  How: {HOME_BUTTON_HELP}")
     pressing = read and keyboard
     if pressing:
         print("Or press a button on the controller to remap it, or type P to record a pause combo.")

@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 URL = "https://github.com/Arsmillis/multiput"
+HOME_BUTTON_HELP = URL + "#the-home-button-opens-steam-or-game-bar-on-the-pc"  # README: Guide opens Steam
 COPYRIGHT = "Copyright (C) 2026 Arsmillis"
 LICENSE = "Apache License 2.0"
 
