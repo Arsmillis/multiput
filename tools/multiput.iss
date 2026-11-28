@@ -30,10 +30,8 @@ WizardStyle=modern
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Shortcuts:"
 
 [Files]
-Source: "..\build\dist\multiput.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\build\dist\multiputw.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\build\firmware\multiput.uf2"; DestDir: "{app}\firmware"; Flags: ignoreversion
-Source: "..\build\firmware\multiput.bin"; DestDir: "{app}\firmware"; Flags: ignoreversion
+; The built folder as it is: multiput.exe, multiputw.exe, the shared _internal\ libraries, firmware\
+Source: "..\build\dist\multiput\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\NOTICE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion

@@ -237,7 +237,7 @@ tools\build.bat
 This runs three steps and stops at the first failure:
 1. **Pico firmware** in WSL → `build\firmware\multiput.uf2` (one firmware for both links). The first run installs `arduino-cli` and the Pico board core (about 500 MB) for you.
 2. **Tests** in WSL.
-3. **`multiput.exe` and the installer** → `build\installer\multiput-setup-<version>.exe`. The first run installs Inno Setup with winget. PyInstaller goes in a private venv under `build\`, not your global Python.
+3. **`multiput.exe` and the installer** → `build\installer\multiput-setup-<version>.exe`. The programs themselves are in `build\dist\multiput\`, ready to run. The first run installs Inno Setup with winget. PyInstaller goes in a private venv under `build\`, not your global Python.
 
 Everything the build prints is also saved to `build\logs\build.log`, which is replaced on each run. The full compiler output for the firmware is in `build\logs\firmware.log`; the terminal shows only errors and warnings from multiput's own files.
 

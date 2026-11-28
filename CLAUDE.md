@@ -27,7 +27,7 @@ The repo is on a Windows drive (`S:\Projects\multiput`, which WSL sees as `/mnt/
 
 ## The maintainer's hardware
 Their Pico W is in a Switch 2 dock, reachable as `multiput.local` over Wi‑Fi and on COM5 over Bluetooth. Their key and settings are in `%APPDATA%\multiput`.
-- **Before building, check multiput isn't running** (`tasklist | findstr /i multiput`). A running `build\dist` exe can't be replaced.
+- **Before building, check multiput isn't running** (`tasklist | findstr /i multiput`). A running `build\dist\multiput\` exe can't be replaced. The build is one folder: `multiput.exe` (console) and `multiputw.exe` (tray) sharing `_internal\` (`tools/multiput.spec`).
 - **Never send signed input to the real Pico while their multiput runs.** Two senders fight over the signing counter. For smoke tests of the main loop, use a throwaway `--config-dir` and host `127.0.0.1`.
 - **Ask before opening a Bluetooth connection to the Pico.** If its pairing was reset, Windows pops up pairing prompts. Prefer Wi‑Fi, and `--pico-status` for diagnostics.
 - **Leave hardware and visual checks to the maintainer** (the tray icon, notifications, input on the Switch). List them as unchecked items in the PR's test plan.

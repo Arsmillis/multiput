@@ -4,6 +4,13 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-11-28
+### Changed
+- **The installer is under half the size** (27.7 → 11.5 MB), and multiput starts in about 0.1 s instead of 1.1 s.
+  - **Before:** `multiput.exe` (console) and `multiputw.exe` (tray) each carried their own copy of Python, Tk and SDL, and unpacked it to a temporary folder at every start.
+  - **Now:** both live in one folder and share a single copy in `_internal\`.
+  - **Updating:** installing over an earlier version works as usual.
+
 ## [0.8.0] - 2026-11-28
 ### Added
 - **The multiput window:** click the tray icon (or choose **Open multiput** in its menu) to see and change everything in one place.

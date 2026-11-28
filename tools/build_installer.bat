@@ -29,23 +29,20 @@ rem The window's widgets need Windows Tk (WSL's Python has none): test them here
 build\venv\Scripts\python tests\test_window.py || exit /b 1
 
 set /p VERSION=<VERSION
-rem Other controllers: just SDL2.dll from pysdl2-dll (it also ships SDL_image, _mixer, _ttf... which multiput doesn't use).
-rem Its import check also imports pip (optional), which would drag pip and setuptools in.
-set SDL=--hidden-import sdl2dll --add-binary "%CD%\build\venv\Lib\site-packages\sdl2dll\dll\SDL2.dll;sdl2dll\dll" --exclude-module pip --exclude-module setuptools
 echo Building multiput %VERSION%
-build\venv\Scripts\python -m PyInstaller --noconfirm --log-level WARN --onefile --console --name multiput ^
-  --add-data "%CD%\VERSION;." %SDL% ^
-  --paths pc --distpath build\dist --workpath build\work --specpath build pc\multiput.py || exit /b 1
-rem The same program without a console window: runs in the system tray.
-build\venv\Scripts\python -m PyInstaller --noconfirm --log-level WARN --onefile --windowed --name multiputw ^
-  --add-data "%CD%\VERSION;." %SDL% ^
-  --paths pc --distpath build\dist --workpath build\work --specpath build pc\multiput.py || exit /b 1
+rem One folder, build\dist\multiput\: multiput.exe (console) and multiputw.exe (tray) sharing one copy
+rem of Python and the libraries. See tools\multiput.spec. Older builds left one-file exes here: remove them.
+for %%f in (build\dist\multiput.exe build\dist\multiputw.exe) do if exist %%f del /q %%f
+if exist build\dist\firmware rmdir /s /q build\dist\firmware
+build\venv\Scripts\python -m PyInstaller --noconfirm --log-level WARN --distpath build\dist --workpath build\work ^
+  tools\multiput.spec || exit /b 1
 
-rem The firmware next to the exes, as the installer lays it out: build\dist then runs like an
-rem installed copy (setup and Update the Pico look for firmware\ beside multiput.exe).
-if not exist build\dist\firmware mkdir build\dist\firmware
-copy /y build\firmware\multiput.uf2 build\dist\firmware\ >nul || exit /b 1
-copy /y build\firmware\multiput.bin build\dist\firmware\ >nul || exit /b 1
+rem The firmware next to the exes, as installed: build\dist\multiput\ then runs like an installed
+rem copy (setup and Update the Pico look for firmware\ beside multiput.exe), and the installer
+rem copies the folder as it is.
+mkdir build\dist\multiput\firmware
+copy /y build\firmware\multiput.uf2 build\dist\multiput\firmware\ >nul || exit /b 1
+copy /y build\firmware\multiput.bin build\dist\multiput\firmware\ >nul || exit /b 1
 
 call :findiscc
 if not defined ISCC (

@@ -46,6 +46,7 @@ multiput/
 │   ├── run_tests.sh        runs all the test files (WSL/Linux)
 │   ├── release.sh          publishes or republishes the GitHub release for VERSION (WSL, gh)
 │   ├── release_notes.py    release notes from CHANGELOG.md, with checksums
+│   ├── multiput.spec       PyInstaller build: one folder, multiput.exe + multiputw.exe sharing _internal\
 │   └── multiput.iss        Inno Setup installer definition
 ├── tests/
 │   ├── test_protocol.py    PC protocol + links against the Pico's protocol.h compiled for the desktop
@@ -121,7 +122,11 @@ For a clickable icon without the installer, double-click `multiput.bat` in the r
 The README's [Building from source](../README.md#building-from-source) covers the scripted build (`tools\build.bat`, or each step on its own). Details:
 - **Firmware:** `tools/build_firmware.sh` installs `arduino-cli` into `~/.local/bin` and the rp2040 board core on first use. It passes the board URL on the command line, so your `arduino-cli` config isn't changed. Set `ARDUINO_CLI` to use a different `arduino-cli`. It warns if the installed core isn't the tested version (6.3.2). After building, it checks that the settings block landed in flash at 147 bytes.
 - **From the Arduino IDE:** open `pico/multiput_pico/multiput_pico.ino` and select board **Raspberry Pi Pico W** and USB Stack **Adafruit TinyUSB**. IP/Bluetooth Stack **IPv4 + Bluetooth** (the firmware uses both, so any other stack option stops the compile with an error saying so), and Flash Size **2MB (Sketch: 1MB, FS: 1MB)**. The storage area holds the Pico's settings and incoming over-the-air updates. Use Sketch → Export Compiled Binary, then configure the result with `multiput --setup --firmware <file>.uf2`. Uploading straight from the IDE gives a blank firmware (triple blink).
-- **Installer:** `tools\build_installer.bat` builds `multiput.exe` with PyInstaller in `build\venv`, then the installer from `tools/multiput.iss`, installing Inno Setup with winget if needed. To release a new version, bump `AppVersion` in `tools/multiput.iss`.
+- **Installer:** `tools\build_installer.bat` builds the programs with PyInstaller in `build\venv`, from `tools/multiput.spec`, then the installer from `tools/multiput.iss`, installing Inno Setup with winget if needed. The version comes from `VERSION` (see below).
+  - **Layout:** one folder, `build\dist\multiput\`, holding `multiput.exe` (console) and `multiputw.exe` (tray) side by side. They share one copy of Python and the libraries in `_internal\`, with the firmware in `firmware\`.
+  - **Why two exes:** Windows decides whether a program gets a console from the exe itself.
+  - **Why one folder:** sharing it keeps the installer at about half its old size, and nothing is unpacked at start-up (0.1 s instead of 1.1 s).
+  - **Running a build:** start `build\dist\multiput\multiputw.exe`; it behaves like an installed copy. The installer copies the folder as it is.
 - **Logs** (all in `build\logs\`, replaced on each run):
   - `build.log`: everything `tools\build.bat` prints. It's written through PowerShell, because `cmd` can't show output and save it at the same time. Use `tools\build.bat --no-log` to skip it.
   - `firmware.log`: the full compiler output, also written when `tools/build_firmware.sh` runs on its own.
