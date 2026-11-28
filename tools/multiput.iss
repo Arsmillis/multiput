@@ -30,10 +30,8 @@ WizardStyle=modern
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Shortcuts:"
 
 [Files]
-Source: "..\build\dist\multiput.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\build\dist\multiputw.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\build\firmware\multiput.uf2"; DestDir: "{app}\firmware"; Flags: ignoreversion
-Source: "..\build\firmware\multiput.bin"; DestDir: "{app}\firmware"; Flags: ignoreversion
+; The built folder as it is: multiput.exe, multiputw.exe, the shared _internal\ libraries, firmware\
+Source: "..\build\dist\multiput\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\NOTICE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
@@ -50,3 +48,53 @@ Name: "{autodesktop}\multiput"; Filename: "{app}\multiputw.exe"; Tasks: desktopi
 
 [Run]
 Filename: "{app}\multiput.exe"; Parameters: "--setup"; Description: "Set up the Pico now"; Flags: postinstall nowait skipifsilent
+
+[UninstallDelete]
+; Safety net: the shared libraries folder, whatever is left in it.
+Type: filesandordirs; Name: "{app}\_internal"
+
+[Code]
+// A running multiput keeps multiputw.exe and the libraries in _internal\ open, and Windows
+// won't replace or remove files in use: an update would fail and an uninstall would leave
+// them behind. So setup and the uninstaller close multiput first. Every multiput process
+// holds "multiput-running" (multiput.py mark_running); before 0.8.1, the loop held "multiput".
+const
+  RunningMutexes = 'multiput-running,multiput';
+
+function CloseMultiput(): Boolean;
+var
+  ResultCode, I: Integer;
+begin
+  Result := True;
+  if not CheckForMutexes(RunningMutexes) then
+    Exit;
+  if SuppressibleMsgBox('multiput is running. Close it to continue?' + #13#10#13#10 +
+      'The console stops getting input until you start multiput again.',
+      mbConfirmation, MB_OKCANCEL, IDOK) <> IDOK then
+  begin
+    Result := False;
+    Exit;
+  end;
+  // Ending it is safe: the Pico releases every input within a quarter of a second.
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM multiputw.exe /IM multiput.exe', '', SW_HIDE,
+       ewWaitUntilTerminated, ResultCode);
+  for I := 1 to 50 do
+  begin
+    if not CheckForMutexes(RunningMutexes) then
+      Exit;
+    Sleep(100);
+  end;
+  Result := False;
+  SuppressibleMsgBox('multiput is still running. Quit it from its tray icon, then try again.',
+                     mbError, MB_OK, IDOK);
+end;
+
+function InitializeSetup(): Boolean;
+begin
+  Result := CloseMultiput();
+end;
+
+function InitializeUninstall(): Boolean;
+begin
+  Result := CloseMultiput();
+end;
