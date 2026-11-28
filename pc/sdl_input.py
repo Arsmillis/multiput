@@ -34,6 +34,11 @@ def load():
             return None
         hints = {
             sdl2.SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS: b"1",  # read while a game has focus
+            # Detection and raw input on SDL's own thread, which handles their Windows messages.
+            # multiput never pumps SDL's events, and without this the RawInput driver leaks
+            # ~100 window objects a second until Windows' limit of 10,000 is reached, and the
+            # tray menu can no longer be created.
+            sdl2.SDL_HINT_JOYSTICK_THREAD: b"1",
             # By label, like DEFAULT_MAP for Xbox pads: "A" on a Switch Pro Controller presses
             # A on the Switch (SDL would otherwise report its buttons by position).
             sdl2.SDL_HINT_GAMECONTROLLER_USE_BUTTON_LABELS: b"1",

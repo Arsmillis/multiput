@@ -4,6 +4,12 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-11-28
+### Fixed
+- After a few minutes of running, the tray icon stopped answering clicks (no menu), while input still reached the console.
+  - **Cause:** SDL's RawInput driver, loaded since 0.7.0 for non-Xbox controllers, leaked about 100 Windows window objects a second, because multiput doesn't pump SDL's events. At Windows' limit of 10,000 per process, the tray menu could no longer be created.
+  - **Fix:** SDL now handles controller detection and raw input on its own thread. The console version leaked the same way, without visible symptoms.
+
 ## [0.7.1] - 2026-11-19
 ### Changed
 - The author is now credited by the pseudonym **Arsmillis**: in the copyright notices, `NOTICE` (Apache-2.0 attribution), the startup banner and the installer's publisher details.
