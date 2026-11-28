@@ -4,13 +4,14 @@
 
 The mirroring loop (multiput.run_loop) runs on a worker thread; this module shows its
 status as the tray icon's colour and tooltip, raises notifications for what matters, and
-offers a menu. Tasks that need the Pico to themselves (update, performance test, status)
+offers a menu. Clicking the icon opens the multiput window (window.py): live status and
+the settings. Tasks that need the Pico to themselves (update, performance test, status)
 run the console multiput in its own window: the tray releases the link first and takes
 it back when that window closes.
 
 Three layers: TrayState (pure: events -> icon, tooltip, notifications; tested on Linux),
 TrayIcon (the Win32 tray icon and menu, through ctypes; no extra dependencies), TrayApp
-(ties them to the worker thread and the menu actions).
+(ties them to the worker thread, the window and the menu actions).
 """
 
 import ctypes
@@ -132,17 +133,19 @@ NIM_ADD, NIM_MODIFY, NIM_DELETE = 0, 1, 2
 NIF_MESSAGE, NIF_ICON, NIF_TIP, NIF_INFO = 0x1, 0x2, 0x4, 0x10
 NIIF_INFO, NIIF_WARNING = 0x1, 0x2
 MF_STRING, MF_GRAYED, MF_CHECKED, MF_SEPARATOR, MF_POPUP = 0x0, 0x1, 0x8, 0x800, 0x10
+MF_DEFAULT = 0x1000  # shown in bold: what clicking the icon does
 TPM_RETURNCMD, TPM_RIGHTBUTTON = 0x100, 0x2
 
 
 class TrayIcon:
     """A tray icon with a menu, on the calling thread's message loop. menu() returns
     [(id, label, flags) | None for a separator | (label, [submenu...])]; on_command(id)
-    runs on this thread. Other threads call refresh() to update the icon and notify()."""
+    runs on this thread. A left click runs on_click() if given (a right click shows the
+    menu). Other threads call refresh() to update the icon and notify()."""
 
-    def __init__(self, menu, on_command):
+    def __init__(self, menu, on_command, on_click=None):
         from ctypes import wintypes as w
-        self.w, self.menu, self.on_command = w, menu, on_command
+        self.w, self.menu, self.on_command, self.on_click = w, menu, on_command, on_click
         self.user32, self.shell32 = ctypes.WinDLL("user32", use_last_error=True), ctypes.WinDLL("shell32")
         self.gdi32, kernel32 = ctypes.WinDLL("gdi32"), ctypes.WinDLL("kernel32")
         lresult = ctypes.c_ssize_t
@@ -158,6 +161,7 @@ class TrayIcon:
         self.user32.TrackPopupMenu.argtypes = [w.HMENU, w.UINT, ctypes.c_int, ctypes.c_int, ctypes.c_int, w.HWND,
                                                w.LPVOID]
         self.user32.DestroyMenu.argtypes = [w.HMENU]
+        self.user32.SetMenuDefaultItem.argtypes = [w.HMENU, w.UINT, w.UINT]
         self.user32.DestroyWindow.argtypes = [w.HWND]
         self.user32.SetForegroundWindow.argtypes = [w.HWND]
         self.gdi32.CreateDIBSection.restype = w.HBITMAP
@@ -281,7 +285,9 @@ class TrayIcon:
                 self.user32.AppendMenuW(hmenu, MF_POPUP, self._build(item[1]), item[0])
             else:
                 command, label, flags = item
-                self.user32.AppendMenuW(hmenu, MF_STRING | flags, command, label)
+                self.user32.AppendMenuW(hmenu, MF_STRING | (flags & ~MF_DEFAULT), command, label)
+                if flags & MF_DEFAULT:
+                    self.user32.SetMenuDefaultItem(hmenu, command, 0)
         return hmenu
 
     def _show_menu(self):
@@ -295,6 +301,9 @@ class TrayIcon:
             self.on_command(command)
 
     def _wndproc(self, hwnd, msg, wparam, lparam):
+        if msg == WM_TRAY and lparam == WM_LBUTTONUP and self.on_click:
+            self.on_click()
+            return 0
         if msg == WM_TRAY and lparam in (WM_LBUTTONUP, WM_RBUTTONUP, WM_CONTEXTMENU):
             self._show_menu()
             return 0
@@ -326,7 +335,7 @@ class TrayIcon:
 
 # ---- the app ----------------------------------------------------------------------------
 
-PAUSE, LINK_WIFI, LINK_BT, MAPPING, UPDATE, PERF, STATUS, LOG, QUIT = range(1, 10)
+PAUSE, LINK_WIFI, LINK_BT, MAPPING, UPDATE, PERF, STATUS, LOG, QUIT, OPEN = range(1, 11)
 
 
 class TrayApp:
@@ -337,7 +346,8 @@ class TrayApp:
         self.state = TrayState()
         self.worker, self.stop, self.commands = None, None, queue.Queue()
         self.busy = None  # the console task running, if any
-        self.icon = TrayIcon(self.menu, self.command)
+        self.live, self.window = mp.LiveInput(), None  # what the loop is doing; the multiput window
+        self.icon = TrayIcon(self.menu, self.command, on_click=self.open_window)
         events.set_handler(self.on_event)
 
     def on_event(self, text, kind, subject=None):
@@ -354,7 +364,8 @@ class TrayApp:
 
         def work(stop=self.stop):
             try:
-                self.mp.run_loop(self.args, self.cfg, self.saved, key, stop=stop, commands=self.commands)
+                self.mp.run_loop(self.args, self.cfg, self.saved, key, stop=stop, commands=self.commands,
+                                 live=self.live)
             except links.Stopped:
                 pass
             except (SystemExit, OSError, ValueError) as e:  # e.g. no Bluetooth port, link error
@@ -374,9 +385,9 @@ class TrayApp:
         self.mp.release_single_instance()
 
     def run_console(self, args):
-        """Run a console multiput task (mapping editor, update, ...) in its own window. The
-        loop stops meanwhile: the task may need the Pico, and the Switch shouldn't get the
-        buttons pressed in the mapping editor. It restarts afterwards with the saved settings."""
+        """Run a console multiput task (update, performance test, Pico status) in its own
+        window. The loop stops meanwhile, since the task needs the Pico, and restarts
+        afterwards with the saved settings."""
         if self.busy:
             return
         self.busy = args[0]
@@ -399,6 +410,26 @@ class TrayApp:
 
         threading.Thread(target=wait, daemon=True).start()
 
+    def open_window(self, tab=None):
+        """Show the multiput window (making it if needed), on `tab` ("buttons", "pause", ...)."""
+        if self.window and not self.window.closed:
+            self.window.show(tab)
+        else:
+            import window  # Tk loads only when the window is first opened
+            self.window = window.Window(self, tab).start()
+
+    def apply_settings(self, tokens):
+        """Change the saved settings with `multiput --remap`-style tokens and have the running
+        loop use them at once. Returns an error message, or None if saved."""
+        saved = self.store.load_settings(self.cfg) or {}
+        try:
+            self.mp.update_mapping(saved, tokens)
+        except ValueError as e:
+            return str(e)
+        self.store.save_settings(self.cfg, saved)
+        self.commands.put("reload")
+        return None
+
     def switch_link(self, link):
         self.saved = self.store.load_settings(self.cfg) or {}
         if self.saved.get("link") == link:
@@ -415,10 +446,11 @@ class TrayApp:
         return [
             *[(0, line, MF_GRAYED) for line in self.state.status_lines()],  # a menu item can't break lines
             None,
+            (OPEN, "Open multiput", MF_DEFAULT),
             (PAUSE, "Resume" if self.state.paused else "Pause", busy),
             ("Link", [(LINK_WIFI, "Wi-Fi", busy | (MF_CHECKED if link == "wifi" else 0)),
                       (LINK_BT, "Bluetooth", busy | (MF_CHECKED if link == "bt" else 0))]),
-            (MAPPING, "Button mapping", busy),
+            (MAPPING, "Button mapping", 0),
             None,
             (UPDATE, "Update the Pico", busy),
             (PERF, "Performance test", busy),
@@ -433,8 +465,10 @@ class TrayApp:
             self.commands.put("pause")
         elif command in (LINK_WIFI, LINK_BT):
             self.switch_link("wifi" if command == LINK_WIFI else "bt")
+        elif command == OPEN:
+            self.open_window()
         elif command == MAPPING:
-            self.run_console(["--remap"])
+            self.open_window("buttons")
         elif command == UPDATE:
             self.run_console(["--update"])
         elif command == PERF:
@@ -444,6 +478,8 @@ class TrayApp:
         elif command == LOG:
             os.startfile(self.log_path)
         elif command == QUIT:
+            if self.window:
+                self.window.close()
             self.stop_worker()
             self.icon.close()
 

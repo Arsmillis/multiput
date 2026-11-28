@@ -1,0 +1,236 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (C) 2026 Arsmillis (https://github.com/Arsmillis/multiput)
+"""The multiput window (pc/window.py) and the tray's settings path (TrayApp.apply_settings).
+
+The logic part runs anywhere. The Tk part builds the real window and drives it (clicks,
+dropdowns, recording presses); it needs Tk, so it runs when Python has tkinter and a
+display: Windows Python (tools\\build.bat runs it), not WSL's.
+
+Run: python3 tests/test_window.py   (or on Windows: py tests\\test_window.py)
+"""
+import pathlib
+import queue
+import struct
+import sys
+import tempfile
+import time
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "pc"))
+import controller as c  # noqa: E402
+import multiput as mp  # noqa: E402
+import settings_store as store  # noqa: E402
+import tray  # noqa: E402
+import window  # noqa: E402
+
+# ---- logic ------------------------------------------------------------------------------
+saved = {"buttons": {"LB": "ZL"}, "sticky": ["A"], "turbo": ["B"]}
+rows = {x: rest for x, *rest in window.mapping_rows(saved, mp)}
+assert rows["LB"] == ["ZL", False, False] and rows["A"] == ["A", True, False] and rows["B"] == ["B", False, True]
+assert len(rows) == len(c.XBOX_BUTTONS)
+# Sticky and turbo exclude each other: turning one on turns the other off for that button.
+assert window.mode_tokens(saved, mp, "B", "sticky", True) == ["STICKY=A,B", "TURBO=NONE"]
+assert window.mode_tokens(saved, mp, "A", "sticky", False) == ["STICKY=NONE", "TURBO=B"]
+assert window.mode_tokens(saved, mp, "LT", "turbo", True) == ["STICKY=A", "TURBO=B,LT"]
+assert window.pause_token([("VIEW", "MENU"), ("XBOX",)]) == "PAUSE=VIEW+MENU,XBOX"
+assert window.pause_token([]) == "PAUSE=NONE"
+report = struct.pack("<HBBBBBB", c.S_A | c.S_ZL, 2, 128, 128, 128, 128, 0)  # hat 2 = right
+assert c.report_buttons(report) == ["A", "ZL", "RIGHT"] and c.report_buttons(c.NEUTRAL_REPORT) == []
+live = mp.LiveInput()
+assert window.sent_text(live.snapshot) == "No controller connected"
+live.publish(True, c.XINPUT_GAMEPAD(), {"A"}, report)
+assert window.sent_text(live.snapshot) == "To the console: A  ZL  RIGHT"
+live.publish(True, c.XINPUT_GAMEPAD(), {"A"}, c.NEUTRAL_REPORT, paused=True)
+assert window.sent_text(live.snapshot) == "Paused: the console gets nothing"
+live.publish(True, c.XINPUT_GAMEPAD())
+assert window.sent_text(live.snapshot) == "Nothing pressed"
+print("window logic ok")
+
+# TrayApp.apply_settings: validated like `multiput --remap`, saved, and the loop told to reload.
+app = object.__new__(tray.TrayApp)
+app.cfg, app.store, app.mp, app.commands = pathlib.Path(tempfile.mkdtemp()), store, mp, queue.Queue()
+store.save_settings(app.cfg, {"link": "wifi"})
+assert app.apply_settings(["LB=ZL", "STICKY=A"]) is None
+assert store.load_settings(app.cfg) == {"link": "wifi", "buttons": {"LB": "ZL"}, "sticky": ["A"]}
+assert app.commands.get_nowait() == "reload"
+error = app.apply_settings(["LB=JUMP"])
+assert "unknown Switch button" in error and app.commands.empty()          # nothing saved, nothing reloaded
+assert store.load_settings(app.cfg)["buttons"] == {"LB": "ZL"}
+print("apply settings ok")
+
+# ---- the real window (Tk) -----------------------------------------------------------------
+try:
+    import tkinter
+    tkinter.Tk().destroy()
+except Exception as e:  # no tkinter (WSL's Python) or no display
+    print(f"Tk window: skipped ({type(e).__name__}); runs with Windows Python in tools\\build.bat")
+    print("ALL OK")
+    sys.exit(0)
+
+import faulthandler  # noqa: E402
+faulthandler.dump_traceback_later(60, exit=True)  # a hang (see the thread test below) fails the build instead
+store.save_settings(app.cfg, {"link": "wifi", "host": "multiput.local"})
+app.state, app.live, app.busy, app.window = tray.TrayState("Wi-Fi"), mp.LiveInput(), None, None
+app.state.on_event("Pico session started.", "pico_up")
+app.state.on_event("Controller connected.", "controller_up", "DualSense Wireless Controller")
+switched, commanded = [], []
+app.switch_link = switched.append
+app.command = commanded.append
+w = window.Window(app, "pause")
+w._setup()
+root = w.root
+
+
+def tick():
+    w._tick()
+    root.update()
+
+
+def saved_now():
+    return store.load_settings(app.cfg)
+
+
+def drain():
+    while not app.commands.empty():
+        app.commands.get_nowait()
+
+
+tick()
+assert root.state() == "normal" and w.tabs.index("current") == 1                  # shown, on the Pause tab
+assert w.status.cget("text") == "Sending to the console over Wi-Fi"
+assert w.detail.cget("text") == "DualSense Wireless Controller"
+assert w.sent.cget("text") == "No controller connected"
+
+# Live view: held buttons light up their row, and the line says what reaches the console.
+app.live.publish(True, c.XINPUT_GAMEPAD(wButtons=c.X_A), {"A"}, struct.pack("<HBBBBBB", c.S_A, 8, 128, 128, 128, 128, 0))
+tick()
+assert w.sent.cget("text") == "To the console: A"
+assert str(w.rows["A"][0].cget("style")) == "Lit.TLabel" and str(w.rows["B"][0].cget("style")) == "TLabel"
+assert w.pad.itemcget(w.items["A"], "fill") == window.LIT and w.pad.itemcget(w.items["B"], "fill") == "white"
+print("window live view ok")
+
+# Buttons tab: a dropdown change and the sticky/turbo boxes save at once and reload the loop.
+label, var, combo, sticky, turbo = w.rows["LB"]
+combo.set("ZL")
+combo.event_generate("<<ComboboxSelected>>")
+root.update()
+assert saved_now()["buttons"] == {"LB": "ZL"} and app.commands.get_nowait() == "reload"
+w.rows["A"][3].set(True)
+w._set_mode("A", "sticky", True)
+assert saved_now()["sticky"] == ["A"]
+w._set_mode("A", "turbo", True)                                                   # turbo on: sticky goes off
+assert saved_now()["turbo"] == ["A"] and "sticky" not in saved_now()
+assert w.rows["A"][3].get() is False and w.rows["A"][4].get() is True             # the boxes show it
+w._reset()
+assert saved_now() == {"link": "wifi", "host": "multiput.local"}
+assert w.rows["LB"][1].get() == "L" and w.rows["A"][4].get() is False              # back to the defaults
+drain()
+# The Buttons tab explains the Guide button opening Steam or Game Bar, and links to the fix.
+opened_urls = []
+window.webbrowser.open = opened_urls.append
+w.home_help.event_generate("<Button-1>")
+root.update()
+assert opened_urls == [window.HOME_BUTTON_HELP] and window.HOME_BUTTON_HELP.endswith(
+    "#the-guide-button-xbox-ps-and-home-buttons")
+print("window buttons tab ok")
+
+# Find a button by pressing it: the console gets nothing meanwhile; the row's dropdown gets focus.
+app.live.publish(True, c.XINPUT_GAMEPAD())
+w.find_button.invoke()
+tick()                                                                            # nothing held: listening
+assert app.live.capturing and w.sent.cget("text").startswith("Recording")
+app.live.publish(True, c.XINPUT_GAMEPAD(), {"RB"})
+tick()
+assert not app.live.capturing and w.message.cget("text") == "RB: pick what it sends on the console."
+assert w.tabs.index("current") == 0                                               # on the Buttons tab
+# With no controller connected it says so instead of waiting.
+app.live.publish(False)
+w.find_button.invoke()
+assert not app.live.capturing and "Connect a controller" in w.message.cget("text")
+# Esc cancels; a recording that waits too long stops by itself.
+app.live.publish(True, c.XINPUT_GAMEPAD())
+w.find_button.invoke()
+w._cancel_capture()
+assert not app.live.capturing
+window.CAPTURE_TIMEOUT_S = 0
+w.find_button.invoke()
+time.sleep(0.01)
+tick()
+assert not app.live.capturing and "stopped waiting" in w.message.cget("text")
+window.CAPTURE_TIMEOUT_S = 30
+print("window find by pressing ok")
+
+# Pause tab: record a combo (added to the list), remove one, hold time, keyboard, beep.
+w.record_button.invoke()
+for held in (set(), {"LS"}, {"LS", "RS"}, set()):
+    app.live.publish(True, c.XINPUT_GAMEPAD(), held)
+    tick()
+assert saved_now()["pause"] == [["VIEW", "MENU"], ["LS", "RS"]] and w.combos.get(1) == "LS + RS"
+w.combos.selection_set(0)
+w._remove_combo()
+assert saved_now()["pause"] == [["LS", "RS"]]
+w.hold.set("0.5")
+w._set_hold()
+assert saved_now()["pause_hold"] == 0.5
+w.key.set("Q")                                                                    # a bare letter: refused, explained
+w._set_key()
+assert "pause_key" not in saved_now() and "CTRL, ALT or WIN" in w.message.cget("text")
+assert str(w.message.cget("style")) == "Error.TLabel"
+w.key.set("ctrl+shift+f9")
+w._set_key()
+assert saved_now()["pause_key"] == "CTRL+SHIFT+F9" and w.key.get() == "CTRL+SHIFT+F9"
+w.beep.set(False)
+w._apply(["BEEP=OFF"])
+assert saved_now()["beep"] is False
+print("window pause tab ok")
+
+# Connection tab and header: link switch, the tasks, Pause; greyed out while a task has the Pico.
+w.link.set("bt")
+w._switch_link()
+time.sleep(0.05)
+assert switched == ["bt"]
+w.task_buttons[0].invoke()
+w.pause_button.invoke()
+assert commanded == [tray.UPDATE, tray.PAUSE]
+app.busy = "--update"
+tick()
+assert str(w.pause_button.cget("state")) == "disabled" and str(w.task_buttons[0].cget("state")) == "disabled"
+app.busy = None
+tick()
+assert str(w.pause_button.cget("state")) == "normal"
+print("window connection tab ok")
+
+# Bring to front on another tab, and close.
+w.show("buttons")
+tick()
+assert w.tabs.index("current") == 0
+w.close()
+w._tick()
+assert w.closed and not app.live.capturing
+print("window show and close ok")
+
+# As the tray runs it: the window on its own thread, opened, reused, closed and reopened from
+# other threads. Its Tk objects must be freed on its own thread when it closes: a tkinter
+# variable freed later on another thread blocks forever (found while building this window).
+import gc  # noqa: E402
+import threading  # noqa: E402
+app.window = None
+app.open_window()
+first = app.window
+deadline = time.monotonic() + 5
+while not hasattr(first, "root") and time.monotonic() < deadline:
+    time.sleep(0.05)
+app.open_window("pause")
+assert app.window is first and first.thread.is_alive()
+first.close()
+first.thread.join(5)
+assert not first.thread.is_alive()
+done = threading.Event()
+threading.Thread(target=lambda: (gc.collect(), done.set()), daemon=True).start()
+assert done.wait(5), "freeing the closed window's objects blocked"
+app.open_window()
+assert app.window is not first
+app.window.close()
+app.window.thread.join(5)
+print("window thread model ok")
+print("ALL OK")

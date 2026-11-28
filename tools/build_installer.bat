@@ -25,6 +25,8 @@ build\venv\Scripts\python -m pip install --quiet --disable-pip-version-check --u
 
 rem Windows-only checks (WSL's Python can't run them): SDL mustn't leak window objects.
 build\venv\Scripts\python tests\test_sdl_resources.py || exit /b 1
+rem The window's widgets need Windows Tk (WSL's Python has none): test them here.
+build\venv\Scripts\python tests\test_window.py || exit /b 1
 
 set /p VERSION=<VERSION
 rem Other controllers: just SDL2.dll from pysdl2-dll (it also ships SDL_image, _mixer, _ttf... which multiput doesn't use).

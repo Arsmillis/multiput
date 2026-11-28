@@ -118,4 +118,19 @@ app.run_console(["--remap"])
 assert stopped.is_set() and restarted.wait(2)
 assert app.commands.get_nowait() == "pause"
 print("mapping editor stops the loop ok")
+# The menu: "Open multiput" is the default (bold; a left click does the same), and Button
+# mapping opens the window on its Buttons tab instead of a console editor.
+app = object.__new__(tray.TrayApp)
+app.state, app.busy = tray.TrayState("Wi-Fi"), "--update"
+app.store, app.cfg = types.SimpleNamespace(load_settings=lambda cfg: {"link": "wifi"}), None
+items = app.menu()
+first = next(item for item in items if item is not None and item[0])
+assert first == (tray.OPEN, "Open multiput", tray.MF_DEFAULT)
+assert (tray.MAPPING, "Button mapping", 0) in items                    # not greyed: it needs no console
+opened = []
+app.open_window = lambda tab=None: opened.append(tab)
+app.command(tray.OPEN)
+app.command(tray.MAPPING)
+assert opened == [None, "buttons"]
+print("menu opens the window ok")
 print("ALL OK")

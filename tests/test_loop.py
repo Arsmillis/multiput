@@ -49,9 +49,10 @@ cfg = pathlib.Path(tempfile.mkdtemp())
 saved = {"link": "wifi", "pause_key": ""}
 store.save_settings(cfg, saved)
 args = types.SimpleNamespace(controller=None)
-stop, commands = threading.Event(), queue.Queue()
+stop, commands, live = threading.Event(), queue.Queue(), multiput.LiveInput()
 worker = threading.Thread(target=multiput.run_loop, args=(args, cfg, saved, key),
-                          kwargs=dict(stop=stop, commands=commands, controllers=c.Controllers(c.ControllerSlot(fake_xinput))), daemon=True)
+                          kwargs=dict(stop=stop, commands=commands, controllers=c.Controllers(c.ControllerSlot(fake_xinput)),
+                                      live=live), daemon=True)
 worker.start()
 
 def wait_for(check, what, timeout=5):
@@ -76,6 +77,35 @@ assert reports() and all(r == c.NEUTRAL_REPORT for r in reports())
 commands.put("pause")
 wait_for(lambda: events.RESUMED in kinds(), "resumed")
 print("pause command ok")
+
+# The window's view: the loop publishes what's held and what it sends.
+wait_for(lambda: live.snapshot and live.snapshot["down"] == {"A"}, "A in the live snapshot")
+snap = live.snapshot
+assert snap["connected"] and not snap["paused"] and c.report_buttons(snap["report"]) == ["A"]
+print("live snapshot ok")
+
+# Recording a press in the window: nothing reaches the console, and holding the pause combo
+# doesn't pause (it's being recorded, not used).
+pauses = kinds().count(events.PAUSED)
+live.capturing = True
+pad_buttons["value"] = c.X_BACK | c.X_START            # VIEW + MENU, the default pause combo
+link.out.clear()
+time.sleep(1.3)                                        # longer than the 1 s pause hold
+assert reports() and all(r == c.NEUTRAL_REPORT for r in reports())
+assert kinds().count(events.PAUSED) == pauses and not live.snapshot["paused"]
+assert live.snapshot["down"] == {"VIEW", "MENU"}        # still shown to the window
+live.capturing = False
+pad_buttons["value"] = c.X_A
+wait_for(lambda: reports() and c.struct.unpack_from("<H", reports()[-1])[0] == c.S_A, "A sent again")
+print("capturing mutes ok")
+
+# The window saved new settings: "reload" uses them without reconnecting.
+store.save_settings(cfg, dict(saved, buttons={"A": "B"}))
+sessions = kinds().count(events.PICO_UP)
+commands.put("reload")
+wait_for(lambda: reports() and c.struct.unpack_from("<H", reports()[-1])[0] == c.S_B, "A now sending B")
+assert saved["buttons"] == {"A": "B"} and kinds().count(events.PICO_UP) == sessions
+print("reload command ok")
 
 stop.set()                                             # the tray needs the link (update, quit)
 worker.join(2)

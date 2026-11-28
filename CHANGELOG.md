@@ -4,6 +4,18 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-11-28
+### Added
+- **The multiput window:** click the tray icon (or choose **Open multiput** in its menu) to see and change everything in one place.
+  - **Live view:** the status, the controller in use, a picture of the controller that lights up what you press (buttons, triggers, sticks), and a line saying what reaches the console.
+  - **Buttons tab:** a list per button for what it sends, Sticky and Turbo boxes, rows that light up as you press, **Find a button by pressing it**, and **Reset all**.
+  - **Pause tab:** record or remove pause combos, the hold time, the keyboard shortcut, and the beep.
+  - **Connection tab:** Wi‑Fi or Bluetooth, plus Update the Pico, Speed test, Pico details and Open log.
+  - **No restart needed:** every change is saved and used at once. While the window waits for a press, the console gets no input.
+  - **Guide button help:** the Buttons tab explains what to do when the Guide button (Xbox, PS or Home) also opens Steam or Game Bar on the PC, with a **How to fix it** link to the README. The console mapping editor shows the same hint.
+### Changed
+- The tray menu's **Button mapping** opens the window's Buttons tab instead of a console editor. A left click on the icon opens the window; a right click shows the menu.
+
 ## [0.7.3] - 2026-11-28
 ### Fixed
 - After the tray restarted its connection, for example after closing the Button mapping window, a PlayStation, Switch Pro or generic controller could stay "not connected" for good. The icon stayed on **W** while the Pico itself was connected. Xbox controllers weren't affected.
