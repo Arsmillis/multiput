@@ -235,4 +235,44 @@ assert otastate()["wifi"] == "OtherNet/password123"
 assert json.loads((cfg / "settings.json").read_text())["ssid"] == "OtherNet"
 assert b"password123" not in (cfg / "settings.json").read_bytes()
 print("multiput --update ok")
+
+# The window's Pico tasks (window.update_work etc.), as TrayApp.run_task calls them: work(link, key, saved).
+import perf  # noqa: E402
+import window  # noqa: E402
+reports = []
+report = lambda kind, data: reports.append((kind, data))
+ask(f"init {key.hex()} 0 190 191")
+ask("fwversion 0.3.0")
+window.VERSION = "0.9.0"
+before = otastate()
+result = window.update_work(image, report)(LiveLink(), key, {"link": "wifi"})
+st = otastate()
+assert st["finished"] == "1" and st["image"] == image.hex() and int(st["restarts"]) == int(before["restarts"]) + 1
+assert result.startswith("Done: the Pico runs firmware")
+kinds = [k for k, _ in reports]
+assert kinds[0] == "say" and "progress" in kinds and "wait" in kinds                # what the window shows
+assert reports[kinds.index("progress")][1][1] == len(image)
+ask("fwversion 0.2.0")                                                              # before over-the-air updates
+try:
+    window.update_work(image, report)(LiveLink(), key, {})
+    raise AssertionError("0.2.0 firmware can't update in place")
+except updater.UpdateError as e:
+    assert "can't be updated in place" in str(e)
+ask("fwversion 0.3.0")
+saved = {"link": "wifi", "host": "multiput.local"}
+result = window.wifi_work("CafeNet", "espresso123", store, cfg, report)(LiveLink(), key, saved)
+assert otastate()["wifi"] == "CafeNet/espresso123" and "restarting on 'CafeNet'" in result
+assert json.loads((cfg / "settings.json").read_text())["ssid"] == "CafeNet"
+assert b"espresso123" not in (cfg / "settings.json").read_bytes()               # never the password
+try:
+    window.wifi_work("CafeNet", "short", store, cfg, report)(LiveLink(), key, saved)
+    raise AssertionError("an invalid password reached the Pico")
+except ValueError:
+    assert otastate()["wifi"] == "CafeNet/espresso123"
+details = window.details_work(report)(LiveLink(), key, saved)
+assert details.startswith("Firmware 0.3.0 over") and details.endswith("sim")
+perf.PROBES, perf.PROBE_INTERVAL_S = 5, 0.01
+speed = window.speed_work(report)(LiveLink(), key, saved)
+assert "ms round trip" in speed and "lost 0 of 5" in speed, speed
+print("window tasks ok")
 print("ALL OK")

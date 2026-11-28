@@ -24,8 +24,11 @@ import time
 import webbrowser
 
 import controller as c
+import firmware
+import perf
 import tray
-from version import HOME_BUTTON_HELP
+import updater
+from version import HOME_BUTTON_HELP, VERSION
 
 CAPTURE_TIMEOUT_S = 30
 TICK_MS = 33  # ~30 updates a second
@@ -65,6 +68,70 @@ def sent_text(snapshot):
     return "To the console: " + "  ".join(names) if names else "Nothing pressed"
 
 
+def update_work(image, report):
+    """work(link, key, saved) for TrayApp.run_task: install `image` on the Pico."""
+    def work(link, key, saved):
+        session = updater.reach(link, key)
+        updater.check_in_place(session)
+        report("say", f"Sending firmware {VERSION} (the Pico has {session.firmware_version})...")
+        session = updater.install_firmware(link, key, session, image,
+                                           progress=lambda done, total: report("progress", (done, total)),
+                                           say=lambda text: report("wait", text))
+        return f"Done: the Pico runs firmware {session.firmware_version}."
+    return work
+
+
+def wifi_work(ssid, password, store, cfg, report):
+    """work for TrayApp.run_task: move the Pico to another Wi-Fi network."""
+    def work(link, key, saved):
+        session = updater.reach(link, key)
+        report("wait", "Sending the new network to the Pico...")
+        updater.change_wifi(link, key, session, ssid, password, saved, store, cfg)
+        note = (" multiput reaches it over Wi-Fi, so this PC must be on that network too (or switch to Bluetooth)."
+                if saved.get("link") == "wifi" else "")
+        return f"Done: the Pico is restarting on '{ssid}'.{note}"
+    return work
+
+
+def speed_work(report):
+    """work for TrayApp.run_task: measure the round trip on the current link."""
+    def work(link, key, saved):
+        report("say", f"Measuring the round trip over {link.name} (about {perf.PROBES * perf.PROBE_INTERVAL_S:.0f} s)...")
+        result = perf.measure(link, key, probes=perf.PROBES, interval=perf.PROBE_INTERVAL_S,
+                              progress=lambda done, total: report("progress", (done, total)))
+        if result is None:
+            raise updater.UpdateError(f"The Pico didn't answer over {link.name}.")
+        return speed_text(link.name, perf.summarize(*result))
+    return work
+
+
+def speed_text(link_name, stats):
+    """perf.summarize's numbers, as sentences."""
+    if "median" not in stats:
+        return f"{link_name}: no replies ({stats['replies']})."
+    return (f"{link_name}: {stats['median']} ms round trip, so a press reaches the Pico in about "
+            f"{stats['oneway'].lstrip('~')} ms.\n99% of round trips within {stats['p99']} ms; slowest {stats['max']} ms; "
+            f"lost {stats['lost']} of {stats['replies'].split('/')[1]}.")
+
+
+def details_work(report):
+    """work for TrayApp.run_task: the Pico's diagnostics."""
+    def work(link, key, saved):
+        session = updater.reach(link, key)
+        status = updater.pico_status(link) or "not reported (firmware older than 0.3.1)"
+        return f"Firmware {session.firmware_version} over {link.name}.\n{status}"
+    return work
+
+
+def firmware_text(firmware):
+    """The Connection tab's firmware line."""
+    if not firmware:
+        return "Firmware: not known yet (multiput asks when it connects)"
+    if firmware == VERSION:
+        return f"Firmware {firmware}: up to date"
+    return f"Firmware {firmware}: {VERSION} is available with this multiput"
+
+
 def describe_combo(combo):
     return " + ".join(combo)
 
@@ -83,18 +150,20 @@ def use_system_dpi():
 class Window:
     """One window at a time; TrayApp.open_window() makes it or brings it to the front."""
 
-    def __init__(self, app, tab=None):
+    def __init__(self, app, tab=None, action=None):
         self.app, self.requests, self.closed = app, queue.Queue(), False
-        self.requests.put(tab)
+        self.tasks = queue.Queue()  # (kind, data) from a task's thread, shown by _tick
+        self.requests.put((tab, action))
         self.thread = threading.Thread(target=self._run, daemon=True)
 
     def start(self):
         self.thread.start()
         return self
 
-    def show(self, tab=None):
-        """Any thread: bring the window to the front, on `tab` if given."""
-        self.requests.put(tab)
+    def show(self, tab=None, action=None):
+        """Any thread: bring the window to the front, on `tab` if given, and start `action`
+        ("update", "speed", "details") there."""
+        self.requests.put((tab, action))
 
     def close(self):
         """Any thread."""
@@ -283,18 +352,43 @@ class Window:
             self.link_details[value] = ttk.Label(f, style="Hint.TLabel")
             self.link_details[value].grid(row=i, column=1, sticky="w")
         ttk.Separator(f).grid(row=3, column=0, columnspan=2, sticky="we", pady=10)
-        ttk.Label(f, text="These open in their own window; multiput reconnects when it closes.",
-                  style="Hint.TLabel").grid(row=4, column=0, columnspan=2, sticky="w", pady=(0, 6))
+        self.firmware_line = ttk.Label(f)
+        self.firmware_line.grid(row=4, column=0, columnspan=2, sticky="w")
         tasks = ttk.Frame(f)
-        tasks.grid(row=5, column=0, columnspan=2, sticky="w")
+        tasks.grid(row=5, column=0, columnspan=2, sticky="w", pady=(6, 0))
         self.task_buttons = []
-        for text, command in (("Update the Pico", tray.UPDATE), ("Speed test", tray.PERF),
-                              ("Pico details", tray.STATUS)):
-            b = ttk.Button(tasks, text=text, command=lambda cmd=command: self.app.command(cmd))
+        for text, command in (("Update firmware", self._update), ("Change Wi-Fi network", self._toggle_wifi),
+                              ("Speed test", self._speed), ("Details", self._details)):
+            b = ttk.Button(tasks, text=text, command=command)
             b.pack(side="left", padx=(0, 6))
             self.task_buttons.append(b)
+
+        # Change Wi-Fi network: a form here instead of console prompts (the password stays hidden).
+        self.wifi_form = ttk.Frame(f, padding=(0, 8, 0, 0))
+        self.ssid, self.password = tk.StringVar(), tk.StringVar()
+        ttk.Label(self.wifi_form, text="Network (2.4 GHz)").grid(row=0, column=0, sticky="w", padx=(0, 8))
+        ttk.Entry(self.wifi_form, textvariable=self.ssid, width=24).grid(row=0, column=1, sticky="w")
+        ttk.Label(self.wifi_form, text="Password").grid(row=1, column=0, sticky="w", padx=(0, 8), pady=(4, 0))
+        password = ttk.Entry(self.wifi_form, textvariable=self.password, width=24, show="\u2022")
+        password.grid(row=1, column=1, sticky="w", pady=(4, 0))
+        password.bind("<Return>", lambda e: self._send_wifi())
+        buttons = ttk.Frame(self.wifi_form)
+        buttons.grid(row=2, column=1, sticky="w", pady=(6, 0))
+        self.wifi_send = ttk.Button(buttons, text="Send to the Pico", command=self._send_wifi)
+        self.wifi_send.pack(side="left")
+        ttk.Button(buttons, text="Close", command=self._toggle_wifi).pack(side="left", padx=(6, 0))
+
+        # What a task is doing, and its result.
+        self.task_panel = ttk.Frame(f, padding=(0, 10, 0, 0))
+        self.task_status = ttk.Label(self.task_panel, wraplength=self._px(390), justify="left")
+        self.task_status.pack(anchor="w")
+        self.task_progress = ttk.Progressbar(self.task_panel, length=self._px(390), mode="determinate")
+        self.task_cancel = ttk.Button(self.task_panel, text="Cancel", command=lambda: self.app.cancel_task())
+        self.task_result = ttk.Label(self.task_panel, wraplength=self._px(390), justify="left", style="Hint.TLabel")
+        self.task_result.pack(anchor="w", pady=(4, 0))
+        self.task_panel_row = 7
         ttk.Button(f, text="Open log", command=lambda: self.app.command(tray.LOG)).grid(
-            row=6, column=0, sticky="w", pady=(10, 0))
+            row=9, column=0, sticky="w", pady=(10, 0))
 
     def _fit_tab(self):
         """Size the tabs to the one showing, not the tallest (Buttons)."""
@@ -382,10 +476,12 @@ class Window:
         if self.closed:
             return
         state = self.app.state
-        shown = (state.badge(), tuple(state.status_lines()), state.paused, bool(self.app.busy))
+        shown = (state.badge(), tuple(state.status_lines()), state.paused, bool(self.app.busy), state.firmware)
         if shown != self.shown_state:
             self.shown_state = shown
-            (letter, rgb), lines, paused, busy = shown
+            (letter, rgb), lines, paused, busy, fw = shown
+            if fw or not busy:  # a fresh state during a task doesn't know the firmware yet: keep the line
+                self.firmware_line.configure(text=firmware_text(fw))
             self._draw_badge(letter, rgb)
             self.status.configure(text=lines[0])
             self.detail.configure(text=lines[1] if len(lines) > 1 else "")
@@ -403,16 +499,18 @@ class Window:
             if str(label.cget("style")) != want:
                 label.configure(style=want)
         self._feed_capture(snap)
+        self._feed_tasks()
         if self.message_until and time.monotonic() > self.message_until:
             self._say("")
         self.root.after(TICK_MS, self._tick)
 
     def _handle_requests(self):
         while not self.requests.empty():
-            tab = self.requests.get_nowait()
-            if tab == "close":
+            request = self.requests.get_nowait()
+            if request == "close":
                 self._close()
                 return
+            tab, action = request
             self.root.deiconify()
             self.root.lift()
             self.root.attributes("-topmost", True)  # come to the front, even from the tray
@@ -421,6 +519,8 @@ class Window:
             if tab in self.tab_frames:
                 self.tabs.select(self.tab_frames[tab])
             self._fit_tab()
+            if action:
+                {"update": self._update, "speed": self._speed, "details": self._details}[action]()
 
     def _load(self):
         """Show the saved settings."""
@@ -440,6 +540,8 @@ class Window:
         self.link.set(saved.get("link", "wifi"))
         self.link_details["wifi"].configure(text=saved.get("host", "multiput.local"))
         self.link_details["bt"].configure(text=saved.get("port") or "COM port found automatically")
+        if not self.ssid.get():
+            self.ssid.set(saved.get("ssid", ""))
 
     def _say(self, text, error=False):
         self.message.configure(text=text, style="Error.TLabel" if error else "Hint.TLabel")
@@ -475,6 +577,107 @@ class Window:
         link = self.link.get()
         self._say(f"Switching to {'Bluetooth' if link == 'bt' else 'Wi-Fi'}...")
         threading.Thread(target=self.app.switch_link, args=(link,), daemon=True).start()
+
+
+    # ---- Pico tasks (the loop pauses for them; see TrayApp.run_task) ----------------------
+
+    def _confirm(self, title, text):
+        from tkinter import messagebox
+        return messagebox.askyesno(title, text, parent=self.root)
+
+    def _start_task(self, label, work):
+        """Run work on the task thread; its reports and result come back through self.tasks."""
+        self._show_task(f"{label[0].upper()}{label[1:]}: looking for the Pico...", result="")
+        self.task_progress.configure(mode="indeterminate")
+        self.task_progress.start(12)
+        self.task_cancel.pack(anchor="w", pady=(6, 0))
+        if not self.app.run_task(label, work, done=lambda result, error: self.tasks.put(("done", (result, error)))):
+            self._task_done(None, "Another task is still running.")
+
+    def _report(self, kind, data):
+        """For a task's thread: hand a progress report to the window."""
+        self.tasks.put((kind, data))
+
+    def _show_task(self, status, result=None):
+        if not self.task_panel.winfo_ismapped():
+            self.task_panel.grid(row=self.task_panel_row, column=0, columnspan=2, sticky="we")
+        self.task_status.configure(text=status)
+        if result is not None:
+            self.task_result.configure(text=result)
+        if not self.task_progress.winfo_ismapped():
+            self.task_progress.pack(anchor="w", pady=(6, 0), before=self.task_result)
+        self._fit_tab()
+
+    def _task_done(self, result, error):
+        self.task_progress.stop()
+        self.task_progress.pack_forget()
+        self.task_cancel.pack_forget()
+        self.task_status.configure(text="Failed." if error else "Finished.",
+                                   style="Error.TLabel" if error else "TLabel")
+        self.task_result.configure(text=error or result or "")
+        self._fit_tab()
+
+    def _feed_tasks(self):
+        while not self.tasks.empty():
+            kind, data = self.tasks.get_nowait()
+            if kind == "done":
+                self._task_done(*data)
+                continue
+            self.task_cancel.pack_forget()  # the Pico was found: past the point of cancelling
+            self.task_status.configure(style="TLabel")
+            if kind == "progress":
+                done, total = data
+                self.task_progress.stop()
+                self.task_progress.configure(mode="determinate", maximum=total, value=done)
+            elif kind == "say":
+                self.task_status.configure(text=data)
+            elif kind == "wait":  # no way to tell how long: an animated bar
+                self.task_status.configure(text=data)
+                self.task_progress.configure(mode="indeterminate")
+                self.task_progress.start(12)
+
+    def _update(self):
+        image_path = self.app.mp.FIRMWARE_DIR / "multiput.bin"
+        try:
+            image = image_path.read_bytes()
+        except OSError:
+            self._show_task("Can't update: the firmware isn't installed with this multiput.", result=str(image_path))
+            return
+        fw = self.app.state.firmware
+        question = (f"The Pico already runs firmware {fw}. Install it again?" if fw == VERSION else
+                    f"Install firmware {VERSION} on the Pico (it has {fw or 'an unknown version'})?")
+        if self._confirm("Update the Pico", question + "\n\nThe console gets no input for about half a minute "
+                         "while the Pico installs it and restarts. If anything goes wrong, it keeps its "
+                         "current firmware."):
+            self._start_task("updating the Pico", update_work(image, self._report))
+
+    def _toggle_wifi(self):
+        if self.wifi_form.winfo_ismapped():
+            self.wifi_form.grid_forget()
+        else:
+            self.wifi_form.grid(row=6, column=0, columnspan=2, sticky="w")
+        self._fit_tab()
+
+    def _send_wifi(self):
+        ssid, password = self.ssid.get().strip(), self.password.get()
+        try:  # check before the loop stops for the task
+            firmware.check_ssid(ssid)
+            firmware.pack_settings(bytes(32), ssid, password)  # only validates; the key doesn't matter here
+        except ValueError as e:
+            text = str(e)
+            self._show_task("Can't send that network.", result=f"{text[:1].upper()}{text[1:]}.")
+            self.task_progress.pack_forget()
+            return
+        self.password.set("")
+        self.wifi_form.grid_forget()
+        self._start_task("changing the Pico's Wi-Fi network",
+                         wifi_work(ssid, password, self.app.store, self.app.cfg, self._report))
+
+    def _speed(self):
+        self._start_task("testing the speed", speed_work(self._report))
+
+    def _details(self):
+        self._start_task("asking the Pico for its details", details_work(self._report))
 
     def _remove_combo(self):
         picked = self.combos.curselection()

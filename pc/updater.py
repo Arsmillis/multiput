@@ -12,6 +12,7 @@ import struct
 import sys
 import time
 
+import firmware
 from controller import NEUTRAL_REPORT
 from protocol import MAC_LEN, Session
 from version import OTA_SINCE, VERSION, parse
@@ -171,20 +172,74 @@ def can_update_in_place(firmware):
     return v is None or v >= OTA_SINCE  # development builds are assumed to be current
 
 
+def reach(link, key):
+    """A ready Session with the Pico. Raises UpdateError with a message for the user."""
+    session = connect(link, key)
+    if session is None:
+        raise UpdateError(f"Couldn't reach the Pico over {link.name}. Is it powered (in the dock, or plugged in)? "
+                          "To set it up over USB instead: multiput --setup")
+    return session
+
+
+def check_in_place(session):
+    """Raises UpdateError if this Pico's firmware predates over-the-air updates."""
+    fw = session.firmware_version
+    if not can_update_in_place(fw):
+        raise UpdateError(f"This Pico's firmware ({fw or '0.1.0 or older'}) can't be updated in place. Run multiput "
+                          "setup once over USB (Start menu: multiput setup); after that, multiput --update works "
+                          "with the Pico where it is.")
+
+
+def install_firmware(link, key, session, image, progress=None, say=print):
+    """Send and install a firmware image, then wait for the Pico to restart with it. Returns
+    the new Session. Raises UpdateError with a message for the user; if sending fails, the
+    Pico keeps its current firmware. progress(done, total); say(text) for what's happening."""
+    try:
+        send_firmware(link, session, image, progress)
+    except UpdateError as e:
+        raise UpdateError(f"Update failed: {e}. The Pico keeps its current firmware.") from e
+    say("Firmware sent and verified. The Pico is installing it and restarting...")
+    over_bt = hasattr(link, "ser")  # links.SerialLink
+    if over_bt and (parse(session.firmware_version) or KEEPS_BT_PAIRING) < KEEPS_BT_PAIRING:
+        say("Over Bluetooth, Windows can take a minute or two to reconnect after a firmware update: "
+            "the update resets the Pico's Bluetooth pairing, and Windows re-pairs by itself.")
+    time.sleep(3)
+    link.reconnect()
+    session = connect(link, key, BT_RESTART_TIMEOUT_S if over_bt else RESTART_TIMEOUT_S)
+    if session is None:
+        raise UpdateError("The Pico was updated but hasn't reconnected yet. Start multiput as usual in a "
+                          "minute; if it still can't connect" + (" over Bluetooth, remove 'multiput' in "
+                          "Windows' Bluetooth settings and pair it again" if over_bt else
+                          " and the Pico's LED stays off, re-flash it over USB with multiput setup") + ".")
+    return session
+
+
+def change_wifi(link, key, session, ssid, password, saved, store, cfg):
+    """Move the Pico to another Wi-Fi network (it restarts on it) and remember the network name
+    (never the password). Raises ValueError for an invalid name or password, UpdateError if the
+    Pico refused; either way the Pico keeps its current network."""
+    firmware.check_ssid(ssid)
+    firmware.pack_settings(key, ssid, password)  # validates the password like setup does
+    try:
+        send_wifi(link, session, ssid, password)
+    except UpdateError as e:
+        raise UpdateError(f"Changing the Wi-Fi network failed: {e}. The Pico keeps its current network.") from e
+    saved["ssid"], saved["pico_wifi"] = ssid, True
+    store.save_settings(cfg, saved)
+
+
 def run_update(args, link, key, saved, store, cfg, firmware_dir, ask_wifi, ask=None):
-    """The `multiput --update` flow. ask/ask_wifi are setup_wizard's prompts."""
+    """The `multiput --update` flow (console prompts around reach/install_firmware/change_wifi).
+    ask/ask_wifi are setup_wizard's prompts."""
     ask = ask or (lambda prompt, default=None: input(f"{prompt} [{default}]: ").strip() or default)
     print("multiput update\n")
     print(f"Looking for the Pico over {link.name}...")
-    session = connect(link, key)
-    if session is None:
-        raise SystemExit(f"Couldn't reach the Pico over {link.name}. Is it powered (in the dock, or plugged in)? "
-                         "To set it up over USB instead: multiput --setup")
+    try:
+        session = reach(link, key)
+        check_in_place(session)
+    except UpdateError as e:
+        raise SystemExit(str(e))
     fw = session.firmware_version
-    if not can_update_in_place(fw):
-        raise SystemExit(f"This Pico's firmware ({fw or '0.1.0 or older'}) can't be updated in place. Run multiput "
-                         "setup once over USB (Start menu: multiput setup); after that, multiput --update works "
-                         "with the Pico where it is.")
 
     image_path = args.firmware or firmware_dir / "multiput.bin"
     if image_path.suffix.lower() != ".bin":
@@ -192,29 +247,16 @@ def run_update(args, link, key, saved, store, cfg, firmware_dir, ask_wifi, ask=N
     if fw != VERSION or args.firmware:
         if ask(f"\nInstall firmware {VERSION if not args.firmware else image_path.name} (the Pico has {fw})? (Y/n)",
                "y").lower().startswith("y"):
-            image = image_path.read_bytes()
 
             def progress(done, total):
                 print(f"\r  Sending firmware: {done * 100 // total}%", end="", flush=True)
 
             try:
-                send_firmware(link, session, image, progress)
+                session = install_firmware(link, key, session, image_path.read_bytes(), progress,
+                                           say=lambda text: print("\n" + text))
             except UpdateError as e:
                 print()
-                raise SystemExit(f"Update failed: {e}. The Pico keeps its current firmware.")
-            print("\nFirmware sent and verified. The Pico is installing it and restarting...")
-            over_bt = hasattr(link, "ser")  # links.SerialLink
-            if over_bt and (parse(fw) or KEEPS_BT_PAIRING) < KEEPS_BT_PAIRING:
-                print("Over Bluetooth, Windows can take a minute or two to reconnect after a firmware update:\n"
-                      "the update resets the Pico's Bluetooth pairing, and Windows re-pairs by itself.")
-            time.sleep(3)
-            link.reconnect()
-            session = connect(link, key, BT_RESTART_TIMEOUT_S if over_bt else RESTART_TIMEOUT_S)
-            if session is None:
-                raise SystemExit("The Pico was updated but hasn't reconnected yet. Start multiput as usual in a "
-                                 "minute; if it still can't connect" + (" over Bluetooth, remove 'multiput' in "
-                                 "Windows' Bluetooth settings and pair it again" if over_bt else
-                                 " and the Pico's LED stays off, re-flash it over USB with multiput setup") + ".")
+                raise SystemExit(str(e))
     else:
         print(f"\nFirmware is up to date ({fw}).")
 
@@ -222,11 +264,9 @@ def run_update(args, link, key, saved, store, cfg, firmware_dir, ask_wifi, ask=N
         packed, ssid = ask_wifi(args, key, saved.get("ssid"))
         password = packed[51:115].rstrip(b"\0").decode()  # firmware.pack_settings layout
         try:
-            send_wifi(link, session, ssid, password)
+            change_wifi(link, key, session, ssid, password, saved, store, cfg)
         except UpdateError as e:
-            raise SystemExit(f"Changing the Wi-Fi network failed: {e}. The Pico keeps its current network.")
-        saved["ssid"], saved["pico_wifi"] = ssid, True
-        store.save_settings(cfg, saved)
+            raise SystemExit(str(e))
         print(f"The Pico is restarting on '{ssid}'.")
         if saved.get("link") == "wifi":
             print("multiput reaches it over Wi-Fi, so this PC must be on that network too "

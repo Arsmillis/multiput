@@ -64,7 +64,8 @@ class Session:
                 if self.version_asked is not None and self.firmware_version is None:
                     self.firmware_version = version
                     self.version_asked = -1  # answered
-                    events.say(firmware_message(version), events.FIRMWARE_OK if firmware_ok(version) else events.FIRMWARE_UPDATE)
+                    events.say(firmware_message(version), events.FIRMWARE_OK if firmware_ok(version) else events.FIRMWARE_UPDATE,
+                               version)
                 continue
             if self.rx[:2] != SYNC_MAGIC:
                 self.rx = self.rx[1:]

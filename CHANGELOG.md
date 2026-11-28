@@ -4,6 +4,19 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-11-28
+### Added
+- **Pico tasks in the window:** the Connection tab runs them itself, with a progress bar and the result, instead of opening console windows.
+  - **Update firmware:** asks first, shows the transfer and the restart, and reports the new version.
+  - **Change Wi‑Fi network:** a form, with the password hidden as you type. Both values are checked before anything stops.
+  - **Speed test:** the current link, with the result in plain words.
+  - **Details:** the Pico's diagnostics.
+  - **Cancel** gives up while multiput is still looking for the Pico.
+- **Firmware line:** the Connection tab shows the Pico's firmware version, and whether this multiput brings a newer one.
+### Changed
+- **Tray menu:** **Update the Pico**, **Speed test** (was Performance test) and **Pico details** (was Pico status) open the window's Connection tab and start the task there.
+- **While a task runs,** the icon's tooltip says what it's doing, e.g. "Busy: updating the Pico".
+
 ## [0.8.1] - 2026-11-28
 ### Changed
 - **The installer is under half the size** (27.7 → 11.5 MB), and multiput starts in about 0.1 s instead of 1.1 s.

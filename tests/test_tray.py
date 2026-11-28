@@ -8,11 +8,13 @@ Run: python3 tests/test_tray.py
 import itertools
 import pathlib
 import sys
+import time
 import types
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "pc"))
 import events  # noqa: E402
+import links  # noqa: E402
 import tray  # noqa: E402
 
 s = tray.TrayState("Wi-Fi")
@@ -79,58 +81,87 @@ assert shown[1:] == [("C", tray.GREEN), ("P", tray.GREY), ("C", tray.GREEN)], sh
 print("icon follows events ok")
 
 busy = tray.TrayState("Wi-Fi")
-busy.busy = True                                  # a console task has the Pico
-assert busy.badge() == ("W", tray.AMBER) and busy.tooltip() == "multiput\nBusy in another window"
+busy.busy = "updating the Pico"                   # a task has the Pico
+assert busy.badge() == ("W", tray.AMBER) and busy.tooltip() == "multiput\nBusy: updating the Pico"
+# The Pico's firmware version comes with its event (shown in the window's Connection tab).
+fw = tray.TrayState("Wi-Fi")
+assert fw.on_event("Pico firmware 0.8.0 (up to date).", events.FIRMWARE_OK, "0.8.0") is None and fw.firmware == "0.8.0"
+assert fw.on_event("Pico firmware 0.3.1 is older ...", events.FIRMWARE_UPDATE, "0.3.1")[0] == "Pico firmware"
+assert fw.firmware == "0.3.1"
 # The icon's rounded square: solid inside, clear in the corners, smoothed at the edge.
 assert tray.rounded_square(8, 8, 16) == 1.0 and tray.rounded_square(0, 0, 16) < 0.3
 assert any(0 < tray.rounded_square(x, y, 16) < 1 for y in range(16) for x in range(16))  # soft edge pixels
 print("badges ok")
 
-# After a console task that had the Pico (update, performance test, status), the icon must
-# leave "busy" and follow the restarted loop again. 0.5.0 never cleared busy, so it stayed on W.
-import threading
+# run_task: a task (update, speed test, details) gets the Pico to itself. The loop stops, the
+# task runs on its own thread with its own link, then the loop restarts; the icon says "busy"
+# meanwhile and follows the restarted loop afterwards (0.5.0 once stayed on W). A pause on
+# before the task is put back.
+import queue  # noqa: E402
+import threading  # noqa: E402
+import updater  # noqa: E402
+class FakeLink:
+    name = "multiput.local"
+    closed = False
+    def close(self):
+        self.closed = True
 app = object.__new__(tray.TrayApp)
-app.state, app.icon, app.busy = tray.TrayState("Wi-Fi"), FakeIcon(), None
-app.commands = __import__("queue").Queue()
-app.stop_worker = lambda: None
-restarted = threading.Event()
-app.start_worker = restarted.set
-console_done = threading.Event()
-def fake_console(cmd, creationflags=0):
-    assert app.state.badge() == ("W", tray.AMBER) and app.state.busy  # busy while the task runs
-    console_done.set()
-tray.subprocess.run, tray.subprocess.CREATE_NEW_CONSOLE = fake_console, 0
-app.run_console(["--update"])
-assert restarted.wait(2) and console_done.is_set()
-assert not app.state.busy and app.busy is None
-for text, kind in [("Pico session started.", events.PICO_UP), ("Controller connected: Xbox-compatible controller (slot 0).", events.CONTROLLER_UP)]:
-    app.on_event(text, kind)
-assert app.icon.shown[-1][0] == ("C", tray.GREEN), app.icon.shown
-print("busy cleared after console task ok")
-
-# Button mapping also stops the loop (the Switch mustn't get the buttons pressed to remap
-# them), and a pause on before the task is put back when the loop restarts.
+app.state, app.icon, app.busy, app.task_cancel = tray.TrayState("Wi-Fi"), FakeIcon(), None, None
+app.task_lock, app.commands, app.cfg, app.args = threading.Lock(), queue.Queue(), None, None
+app.store = types.SimpleNamespace(load_settings=lambda cfg: {"link": "wifi"}, load_key=lambda cfg: b"k" * 32)
+links_opened = []
+def open_link(args, cfg, saved, stop):
+    links_opened.append((FakeLink(), stop))
+    return links_opened[-1][0]
+app.mp = types.SimpleNamespace(open_link=open_link)
 stopped, restarted = threading.Event(), threading.Event()
 app.stop_worker, app.start_worker = stopped.set, restarted.set
 app.state.paused = True
-tray.subprocess.run = lambda cmd, creationflags=0: None
-app.run_console(["--remap"])
-assert stopped.is_set() and restarted.wait(2)
-assert app.commands.get_nowait() == "pause"
-print("mapping editor stops the loop ok")
+finished, gate = queue.Queue(), threading.Event()
+def work(link, key, saved):
+    assert stopped.is_set() and app.state.busy == "testing" and app.state.badge() == ("W", tray.AMBER)
+    gate.wait(2)
+    return f"used {link.name} with a {len(key)}-byte key"
+assert app.run_task("testing", work, lambda result, error: finished.put((result, error)))
+assert app.run_task("another", work) is False                       # one task at a time
+gate.set()
+assert finished.get(timeout=3) == ("used multiput.local with a 32-byte key", None)
+assert restarted.is_set() and app.busy is None and not app.state.busy and links_opened[-1][0].closed
+assert app.commands.get_nowait() == "pause"                         # paused before: paused again
+app.on_event("Pico session started.", events.PICO_UP)
+app.on_event("Controller connected: Pad.", events.CONTROLLER_UP, "Pad")
+assert app.icon.shown[-1][0] == ("C", tray.GREEN), app.icon.shown
+# A task's failure comes back as a message, and the loop restarts anyway.
+restarted.clear()
+def failing(link, key, saved):
+    raise updater.UpdateError("Couldn't reach the Pico over multiput.local.")
+app.run_task("testing", failing, lambda result, error: finished.put((result, error)))
+assert finished.get(timeout=3) == (None, "Couldn't reach the Pico over multiput.local.") and restarted.is_set()
+# Cancel while it's still looking for the Pico (open_link gives up when its stop is set).
+def slow_open(args, cfg, saved, stop):
+    stop.wait(3)
+    raise links.Stopped()
+app.mp.open_link = slow_open
+app.run_task("testing", work, lambda result, error: finished.put((result, error)))
+time.sleep(0.1)
+app.cancel_task()
+assert finished.get(timeout=3) == (None, "Cancelled.") and app.busy is None
+print("run_task ok")
+
 # The menu: "Open multiput" is the default (bold; a left click does the same), and Button
 # mapping opens the window on its Buttons tab instead of a console editor.
 app = object.__new__(tray.TrayApp)
-app.state, app.busy = tray.TrayState("Wi-Fi"), "--update"
+app.state, app.busy = tray.TrayState("Wi-Fi"), "updating the Pico"
 app.store, app.cfg = types.SimpleNamespace(load_settings=lambda cfg: {"link": "wifi"}), None
 items = app.menu()
 first = next(item for item in items if item is not None and item[0])
 assert first == (tray.OPEN, "Open multiput", tray.MF_DEFAULT)
 assert (tray.MAPPING, "Button mapping", 0) in items                    # not greyed: it needs no console
 opened = []
-app.open_window = lambda tab=None: opened.append(tab)
-app.command(tray.OPEN)
-app.command(tray.MAPPING)
-assert opened == [None, "buttons"]
+app.open_window = lambda tab=None, action=None: opened.append((tab, action))
+for command in (tray.OPEN, tray.MAPPING, tray.UPDATE, tray.PERF, tray.STATUS):
+    app.command(command)
+assert opened == [(None, None), ("buttons", None), ("connection", "update"), ("connection", "speed"),
+                  ("connection", "details")]                             # the tasks run in the window now
 print("menu opens the window ok")
 print("ALL OK")
