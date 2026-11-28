@@ -25,6 +25,7 @@ For why the Pico W, its hardware requirements, and the end-to-end flow, see [doc
   - [Use](#use)
   - [Security](#security)
   - [Mapping](#mapping)
+    - [The Home button opens Steam or Game Bar on the PC](#the-home-button-opens-steam-or-game-bar-on-the-pc)
   - [Notes](#notes)
   - [Wi-Fi or Bluetooth](#wi-fi-or-bluetooth)
   - [Building from source](#building-from-source)
@@ -196,6 +197,17 @@ You can also pass them straight on the command line, e.g. `multiput --remap A=B 
 **Sticky and turbo** help when holding or repeatedly pressing a button is hard. A sticky button stays held on the Switch until you tap it again. It's released if the controller disconnects, and stays held while paused. A turbo button repeats while you hold it. A button can't be both. Keyboard shortcuts need Ctrl, Alt or Win with a letter or digit, so they don't interfere with typing. F1–F24, Pause, Scroll Lock, Insert, Home, End, Page Up and Page Down also work, with or without modifiers.
 
 The d-pad and sticks always map straight across. Pause combos, sticky and turbo use Xbox (physical) button names, whatever those buttons are remapped to, and a combo's buttons aren't sent to the Switch while it's held. Remapping only affects the Switch; PC games still see the controller as it is.
+
+### The Home button opens Steam or Game Bar on the PC
+The Xbox button (PS button, or Home on a Switch Pro Controller) presses Home on the Switch, but the PC sees the same press. Steam may jump to the front, or Xbox Game Bar may open, which breaks your flow. multiput only reads the controller, so it can't hide a press from the PC. Two ways to fix it:
+
+**Option 1: stop the PC reacting to the button.** One press then still reaches Home on the Switch.
+- **Steam:** Steam → **Settings** → **Controller** → turn off **Guide Button Focuses Steam**. This also covers PlayStation and Switch Pro controllers while Steam Input is on.
+- **Xbox Game Bar:** Windows **Settings** → **Gaming** → **Xbox Game Bar** → turn off **Allow your controller to open Game Bar**. On Windows 10 it's called **Open Xbox Game Bar using this button on a controller**.
+
+The button then does nothing on the PC. Most games don't use it.
+
+**Option 2: send Home from another button,** if you want the PC to keep its Guide button. Set the Xbox button to send nothing to the Switch, and give `HOME` to a button you can spare, e.g. `multiput --remap XBOX=NONE VIEW=HOME`, or the same on the multiput window's **Buttons** tab. Press View for the Switch's Home: the PC doesn't react to View. The Xbox button keeps working on the PC and sends nothing to the Switch. View no longer sends − to the Switch.
 
 ## Notes
 - If no valid input arrives for 250 ms (Wi‑Fi hiccup, multiput closed, controller off), the Pico releases every input, so buttons never get stuck. If the Pico loses Wi‑Fi, it keeps retrying in the background (every 10 s) without disturbing Bluetooth. multiput notices within about 4 s when the Pico stops answering, and reconnects on its own, even if the Pico came back with a new IP address or the Bluetooth link dropped.
