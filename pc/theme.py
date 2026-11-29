@@ -37,10 +37,10 @@ DEFAULT_SCHEME = "standard"
 PALETTES = {
     False: {"bg": "#F0F0F0", "surface": "#F1F3F4", "field": "#FFFFFF", "text": "#202124", "hint": "#5F6368",
             "error": "#C5221F", "link": "#1A73E8", "border": "#9AA0A6", "button": "#FFFFFF", "dot": "#DADCE0",
-            "select": "#CCE4F7"},
+            "select": "#CCE4F7", "tab": "#DCDFE3", "tab_hover": "#E8EAED"},
     True: {"bg": "#202020", "surface": "#2B2B2B", "field": "#2D2D2D", "text": "#E8EAED", "hint": "#9AA0A6",
            "error": "#F28B82", "link": "#8AB4F8", "border": "#6B6F73", "button": "#3C4043", "dot": "#5F6368",
-           "select": "#3D5A80"},
+           "select": "#3D5A80", "tab": "#2B2B2B", "tab_hover": "#353535"},
 }
 HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
 
@@ -134,14 +134,20 @@ def apply(root, look):
                       indicatorforeground=[("selected", text_on(ui["link"]))])
         style.map("TCombobox", fieldbackground=[("readonly", ui["field"])], foreground=[("readonly", ui["text"])])
         style.configure("TNotebook", background=ui["bg"], bordercolor=ui["border"])
-        style.configure("TNotebook.Tab", background=ui["surface"], foreground=ui["hint"])
-        style.map("TNotebook.Tab", background=[("selected", ui["bg"])], foreground=[("selected", ui["text"])])
         style.configure("Horizontal.TProgressbar", background=ui["link"])
         root.option_add("*TCombobox*Listbox.background", ui["field"])
         root.option_add("*TCombobox*Listbox.foreground", ui["text"])
         root.option_add("*TCombobox*Listbox.selectBackground", ui["select"])
     else:
         style.theme_use("vista" if "vista" in style.theme_names() else "clam")
+        # Windows' native tabs ignore colours, and the selected one barely stands out in light
+        # mode. Keep the native look elsewhere, but draw the tabs with clam's (colourable) element.
+        if "Plain.tab" not in style.element_names():
+            style.element_create("Plain.tab", "from", "clam", "Notebook.tab")
+        style.layout("TNotebook.Tab", [("Plain.tab", {"sticky": "nswe", "children": [
+            ("Notebook.padding", {"side": "top", "sticky": "nswe", "children": [
+                ("Notebook.focus", {"side": "top", "sticky": "nswe", "children": [
+                    ("Notebook.label", {"side": "top", "sticky": ""})]})]})]})])
         root.option_add("*TCombobox*Listbox.background", ui["field"])
         root.option_add("*TCombobox*Listbox.foreground", ui["text"])
         root.option_add("*TCombobox*Listbox.selectBackground", ui["select"])
@@ -151,7 +157,15 @@ def apply(root, look):
     style.configure("Link.TLabel", foreground=ui["link"], font=("Segoe UI", 9, "underline"))
     style.configure("Lit.TLabel", background=look.colours["pressed"], foreground=text_on(look.colours["pressed"]),
                     font=("Segoe UI", 9, "bold"))  # bold too: not colour alone
-    style.configure("TNotebook.Tab", padding=(12, 4))
+    # Tabs: unselected ones muted on grey; the selected one joins the page below (its colour),
+    # with dark text and an accent line along its top (clam draws "lightcolor" there).
+    page = ui["bg"] if look.dark else ui["field"]
+    style.configure("TNotebook.Tab", padding=(12, 4), background=ui["tab"], foreground=ui["hint"],
+                    bordercolor=ui["border"], lightcolor=ui["tab"], darkcolor=ui["tab"])
+    style.map("TNotebook.Tab", background=[("selected", page), ("active", ui["tab_hover"])],
+              foreground=[("selected", ui["text"]), ("active", ui["text"])],
+              lightcolor=[("selected", ui["link"])], darkcolor=[("selected", page)],
+              expand=[("selected", (1, 2, 1, 0))])  # and it stands 2 px taller than the others
     root.configure(background=ui["bg"])
 
 

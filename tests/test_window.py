@@ -311,6 +311,19 @@ tick()
 assert not w.look.dark and str(w.root.tk.call("ttk::style", "theme", "use")) == "vista"
 w.scheme_choice.set(theme_module.SCHEMES["standard"][0])
 w._save_look()
+# The selected tab stands out from the others in both modes (light mode's native tabs didn't):
+# its own background, an accent line, and a little taller.
+for mode in ("light", "dark"):
+    w.theme_choice.set(mode)
+    w._save_look()
+    tab_style = w.ttk.Style(w.root)
+    looks = theme_module.PALETTES[mode == "dark"]
+    assert tab_style.lookup("TNotebook.Tab", "background") == looks["tab"]
+    assert tab_style.lookup("TNotebook.Tab", "background", ["selected"]) == (looks["bg"] if mode == "dark" else looks["field"])
+    assert tab_style.lookup("TNotebook.Tab", "lightcolor", ["selected"]) == looks["link"]
+    assert str(tab_style.lookup("TNotebook.Tab", "expand", ["selected"])) in ("1 2 1 0", "(1, 2, 1, 0)")
+w.theme_choice.set("system")
+w._save_look()
 print("window look tab ok")
 
 # Bring to front on another tab, and close.

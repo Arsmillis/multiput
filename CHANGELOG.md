@@ -12,6 +12,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   - **Colour-blind safe (blue / orange)**, Okabe–Ito colours;
   - **High contrast**;
   - any role can also get a colour of its own, with **Reset colours** to go back.
+- **Clearer tabs:** the selected tab joins the page below, with an accent line along its top, and stands a little taller. Unselected tabs are greyed. In light mode the native tabs used to blend together.
 - **Not colour alone:**
   - pressed buttons in the picture also get a thick outline, and a held button's row turns bold;
   - letters on badges and button labels switch to black or white, whichever reads better on the colour.
