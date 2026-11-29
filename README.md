@@ -95,23 +95,29 @@ With Steam running, Steam Input may present a PlayStation or Switch Pro controll
 - A **2.4 GHz Wi‑Fi network** that the PC is also on (the PC itself can use 5 GHz or Ethernet).
 
 ### Steps
-1. **Run the installer.** Download `multiput-setup-0.1.0.exe` and double-click it.
+1. **Run the installer.** Download `multiput-setup-<version>.exe` and double-click it.
    - Windows may show "Windows protected your PC", because the installer isn't code-signed. Click **More info → Run anyway**.
-   - multiput installs for your user only (no admin prompt) into `%LOCALAPPDATA%\Programs\multiput`.
+   - multiput installs for your user only (no admin prompt) into `%LOCALAPPDATA%\Programs\multiput`. It installs nothing else.
    - Keep **Create a desktop shortcut** ticked.
-2. **Set up the Pico.** On the last page, leave **Set up the Pico now** ticked and click **Finish**. A setup window opens:
-   1. Press Enter to set up Wi‑Fi (or type `n` for Bluetooth only), then type your Wi‑Fi name and password. The password stays hidden while you type.
-   2. When asked which link multiput should use, press Enter for Wi‑Fi (or type `b` for Bluetooth; see [Wi‑Fi or Bluetooth](#wi-fi-or-bluetooth)).
-   3. When it says *Waiting for the Pico*, hold the **BOOTSEL** button on the Pico, plug it into the PC, then let go. Setup finds it and flashes it, and the Pico restarts by itself.
-   4. Setup asks whether to customize the button mapping. Press Enter to keep the default, or type `y` to change buttons or the pause combos (see [Mapping](#mapping)). You can always do this later.
-3. **Plug the Pico into a USB port on the Switch 2 dock.** The Switch sees the controller straight away. Its LED blinks fast while it joins Wi‑Fi, then slowly while it waits for the PC. The Switch 2 needs no setting changed.
-4. **Start multiput.** Back in the setup window, press Enter to start now, or later double-click the **multiput** desktop shortcut. When the tray icon turns green and the Pico's LED is solid, presses go to both devices.
+2. **Start multiput.** On the last page, leave **Start multiput** ticked and click **Finish**. The first time, the **Set up multiput** window opens:
+   1. **Connection:** choose **Wi‑Fi** and enter your network's name and password (the password stays hidden; **Show** reveals it), or **Bluetooth only**. The Pico needs a 2.4 GHz network; your PC can be on 5 GHz or wired, as long as it's the same network.
+   2. **Connect the Pico:** hold the **BOOTSEL** button on the Pico, plug it into the PC with a USB data cable, then let go. multiput finds it and sets it up, and the Pico restarts by itself. If it doesn't show up within 20 seconds, the window says what to check. If Windows reports an *Unknown USB device*, try another USB port, ideally one on the back of the PC: some front-panel ports and hubs don't work with the Pico.
+   3. **Bluetooth only:** pair it. **Open Bluetooth settings**, choose **Add device → Bluetooth**, and pick **multiput**. The window finds the Pico's COM port by itself.
+   4. **Done:** click **Finish**. multiput starts in the system tray, next to the clock.
+3. **Plug the Pico into a USB port on the Switch 2 dock.** The Switch sees the controller straight away; no setting needs changing. The Pico's LED blinks fast while it joins Wi‑Fi, slowly while it waits for the PC, and stays on once multiput is connected. When the tray icon shows a green **C**, presses go to both devices.
+
+**Where multiput keeps things:**
+- **The program** is in `%LOCALAPPDATA%\Programs\multiput`.
+- **Your settings, key and log** are in `%APPDATA%\multiput`, apart from the program. Updating, uninstalling and reinstalling keep them, so you continue where you left off: your button mapping stays, and the Pico only works with the key it was set up with.
+- **A completely fresh start:** remove that folder, either with the uninstaller's option or by hand. The next start then shows the setup window again.
 
 **Later:**
-- **To update the Pico's firmware or change its Wi‑Fi network, leave it where it is:** close multiput and use **Start menu → multiput update (Pico stays in place)**. The update goes over Wi‑Fi or Bluetooth, whichever multiput uses, and takes a few seconds over Wi‑Fi; then the Pico restarts. Updates keep the Pico's Bluetooth pairing from firmware 0.3.1 on. Updating an older Pico resets it once, and Windows re-pairs by itself, which takes a minute or two. If the Pico has no Wi‑Fi yet, or can't reach its network, switch to Bluetooth first (`multiput --link bt`).
-- **Coming from multiput 0.2.0 or earlier?** Run **multiput setup** over USB once more. The new firmware needs a different flash layout, which only a USB flash can set up. After that, updates work in place.
-- **To set up a new Pico, or as a fallback if an update ever fails,** use **Start menu → multiput setup (flash the Pico)** over USB. It offers the network name you used last time; just press Enter to keep it.
-- To uninstall, go to Settings → Apps → Installed apps → multiput → Uninstall. Your key and settings stay in `%APPDATA%\multiput`; delete that folder too if you won't reinstall.
+- **Start multiput** from the desktop shortcut whenever you want to play. Click its tray icon for the multiput window ([Use](#use)).
+- **To update the Pico's firmware or change its Wi‑Fi network,** leave the Pico where it is: in the multiput window's **Connection** tab, use **Update firmware** or **Change Wi‑Fi network**. The update goes over Wi‑Fi or Bluetooth, whichever multiput uses, and the Pico restarts with it. Updates keep the Pico's Bluetooth pairing from firmware 0.3.1 on. Updating an older Pico resets the pairing once, and Windows re-pairs by itself, which takes a minute or two. If the Pico has no Wi‑Fi yet, or can't reach its network, switch to Bluetooth first (Connection tab).
+- **Coming from multiput 0.2.0 or earlier?** Use **Set up again (over USB)** in the Connection tab once. The new firmware needs a different flash layout, which only a USB flash can set up. After that, updates work in place.
+- **To set up a new Pico, or as a fallback if an update ever fails,** use **Set up again (over USB)** in the Connection tab. It offers the network name you used last time, and keeps your key and button mapping.
+- **To uninstall,** go to Settings → Apps → Installed apps → multiput → Uninstall. If multiput is running, it asks to close it first. It then offers **Also remove my settings and key** (unticked, so they're kept for a reinstall). Tick it if you won't reinstall, or want a fresh start.
+- **To wipe the Pico completely,** for example before giving it away, erase its flash. It stores your Wi‑Fi password and multiput's key. Raspberry Pi's `flash_nuke.uf2` does this: copy it onto the Pico in BOOTSEL mode, as described in [Resetting flash memory](https://www.raspberrypi.com/documentation/microcontrollers/pico-series.html#reset-flash-memory). To use it with multiput again afterwards, set it up again (Connection tab → **Set up again (over USB)**).
 
 ## Use
 Double-click the **multiput** desktop shortcut. multiput starts in the **system tray**, next to the clock; you may need to click ^ to see its icon. The icon is a letter on a coloured square:
@@ -137,7 +143,7 @@ Every change is saved and used at once, with no restart. While the window waits 
 
 **Right-click the icon** for the menu: **Open multiput**, Pause / Resume, Link ▸ Wi‑Fi / Bluetooth, Button mapping (the window's Buttons tab), Update the Pico, Speed test, Pico details (these three open the Connection tab and start there), Open log, and Quit.
 
-While a task has the Pico to itself, the console gets no input and the icon shows **W** ("Busy: updating the Pico"). multiput reconnects by itself when the task ends. The console versions are still there (Start menu, or `multiput --update`, `--perf-test`, `--pico-status`).
+While a task has the Pico to itself, the console gets no input and the icon shows **W** ("Busy: updating the Pico"). multiput reconnects by itself when the task ends. The console versions are still there for the command line: `multiput --update`, `--perf-test`, `--pico-status`, `--setup`.
 
 **Prefer a console window?** Use **Start menu → multiput (console window)**. It shows the same messages as text:
 ```
@@ -172,7 +178,7 @@ Every packet is signed with a key that only your PC and your Pico have (HMAC‑S
 ## Mapping
 Buttons map by label by default (Xbox A → Switch A, B → B, X → X, Y → Y). LB/RB → L/R, LT/RT → ZL/ZR, View → −, Menu → +, stick clicks → stick clicks, Xbox button → Home.
 
-**Remapping:** the easiest way is the multiput window: click the tray icon, then use the **Buttons** and **Pause** tabs (see [Use](#use)). In the console window, press **M**. Otherwise, open **Start menu → multiput button mapping** (or run `multiput --remap`). It shows the current mapping and lets you type changes until you press Enter on an empty line. Changes are saved straight away. With **M**, they also take effect immediately; the Switch gets no input while the editor is open. Otherwise they're used the next time multiput starts.
+**Remapping:** the easiest way is the multiput window: click the tray icon, then use the **Buttons** and **Pause** tabs (see [Use](#use)). In the console window, press **M**. Otherwise, run `multiput --remap` in a terminal. It shows the current mapping and lets you type changes until you press Enter on an empty line. Changes are saved straight away. With **M**, they also take effect immediately; the Switch gets no input while the editor is open. Otherwise they're used the next time multiput starts.
 
 **Prefer pressing to typing?** With the editor open, press the Xbox button you want to change on the controller, then pick what it should send from a numbered list. To record a pause combo, type **P**, hold the combo on the controller, and let go (Esc cancels). The console gets no input while the editor is open.
 
@@ -216,7 +222,7 @@ The button then does nothing on the PC. Most games don't use it.
 
 ## Notes
 - If no valid input arrives for 250 ms (Wi‑Fi hiccup, multiput closed, controller off), the Pico releases every input, so buttons never get stuck. If the Pico loses Wi‑Fi, it keeps retrying in the background (every 10 s) without disturbing Bluetooth. multiput notices within about 4 s when the Pico stops answering, and reconnects on its own, even if the Pico came back with a new IP address or the Bluetooth link dropped.
-- Latency over Wi‑Fi is about 3 ms per button press on a decent 2.4 GHz network ([measurements](docs/performance.md)). Run **Start menu → multiput performance test** to check your own setup.
+- Latency over Wi‑Fi is about 3 ms per button press on a decent 2.4 GHz network ([measurements](docs/performance.md)). Use **Speed test** in the multiput window's Connection tab to check your own setup.
 
 ## Wi-Fi or Bluetooth
 The Pico listens on both; multiput picks which one to use, and you can switch any time without re-flashing:
@@ -255,7 +261,7 @@ Everything the build prints is also saved to `build\logs\build.log`, which is re
 
 **After building:** run `build\installer\multiput-setup-<version>.exe` and follow the [Install steps](#steps), the same as a downloaded install.
 - **Changed only PC code?** Reinstall, or close multiput and run it from source (`multiput.bat`).
-- **Changed the firmware?** Reflash the Pico with **Start menu → multiput setup (flash the Pico)**. Your saved key is reused.
+- **Changed the firmware?** Reflash the Pico with **Set up again (over USB)** in the multiput window's Connection tab (or `multiput --setup`). Your saved key is reused.
 - **Sharing your build?** Send only the installer `.exe`, never anything from `%APPDATA%\multiput` (your key) or a `.uf2` made with `--output` (your Wi‑Fi password).
 
 See [Development](docs/development.md) for building from the Arduino IDE, every command-line option, and a file-by-file map.

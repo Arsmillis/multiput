@@ -37,17 +37,22 @@ Source: "..\NOTICE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
+; Setup, updates, the speed test and the button mapping are all in the multiput window now.
 Name: "{group}\multiput"; Filename: "{app}\multiputw.exe"
 Name: "{group}\multiput (console window)"; Filename: "{app}\multiput.exe"
-Name: "{group}\multiput setup (flash the Pico)"; Filename: "{app}\multiput.exe"; Parameters: "--setup"
-Name: "{group}\multiput update (Pico stays in place)"; Filename: "{app}\multiput.exe"; Parameters: "--update"
-Name: "{group}\multiput button mapping"; Filename: "{app}\multiput.exe"; Parameters: "--remap"
-Name: "{group}\multiput performance test"; Filename: "{app}\multiput.exe"; Parameters: "--perf-test"
 Name: "{group}\Uninstall multiput"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\multiput"; Filename: "{app}\multiputw.exe"; Tasks: desktopicon
 
+[InstallDelete]
+; Start-menu shortcuts of earlier versions, for the console tasks the window now does.
+Type: files; Name: "{group}\multiput setup (flash the Pico).lnk"
+Type: files; Name: "{group}\multiput update (Pico stays in place).lnk"
+Type: files; Name: "{group}\multiput button mapping.lnk"
+Type: files; Name: "{group}\multiput performance test.lnk"
+
 [Run]
-Filename: "{app}\multiput.exe"; Parameters: "--setup"; Description: "Set up the Pico now"; Flags: postinstall nowait skipifsilent
+; The first start shows the setup window; after an update, multiput just starts.
+Filename: "{app}\multiputw.exe"; Description: "Start multiput"; Flags: postinstall nowait skipifsilent
 
 [UninstallDelete]
 ; Safety net: the shared libraries folder, whatever is left in it.
@@ -94,7 +99,79 @@ begin
   Result := CloseMultiput();
 end;
 
+// Your settings and key live apart from the program, in %APPDATA%\multiput, and are kept by
+// default: reinstalling or updating then continues where you left off, and the Pico only
+// accepts the key it was set up with. The uninstaller offers to remove them (unticked).
+var
+  RemoveSettings: Boolean;
+
+function AskAboutSettings(): Boolean;
+var
+  Form: TSetupForm;
+  Note: TNewStaticText;
+  Box: TNewCheckBox;
+  ContinueButton, CancelButton: TNewButton;
+begin
+  Result := True;
+  RemoveSettings := False;
+  if UninstallSilent then
+    Exit;  // keep them
+  Form := CreateCustomForm(420, 150, False, True);  // unscaled: CreateCustomForm scales for the display itself
+  try
+    Form.Caption := 'Uninstall multiput';
+    Note := TNewStaticText.Create(Form);
+    Note.Parent := Form;
+    Note.Left := ScaleX(16);
+    Note.Top := ScaleY(16);
+    Note.Width := Form.ClientWidth - ScaleX(32);
+    Note.WordWrap := True;
+    Note.AutoSize := True;
+    Note.Caption := 'multiput keeps your settings and key in ' + ExpandConstant('{userappdata}\multiput') +
+      ', so that reinstalling or updating continues where you left off: your button mapping stays, and ' +
+      'your Pico only works with the key it was set up with. Remove them for a completely fresh start ' +
+      '(you then set the Pico up again).';
+    Box := TNewCheckBox.Create(Form);
+    Box.Parent := Form;
+    Box.Left := ScaleX(16);
+    Box.Top := Note.Top + Note.Height + ScaleY(12);
+    Box.Width := Form.ClientWidth - ScaleX(32);
+    Box.Height := ScaleY(22);  // the default is too short for the text on scaled displays
+    Box.Caption := 'Also remove my settings and key';
+    Box.Checked := False;
+    // Fit the window to its content, with the buttons below.
+    Form.ClientHeight := Box.Top + Box.Height + ScaleY(20 + 24 + 16);
+    ContinueButton := TNewButton.Create(Form);
+    ContinueButton.Parent := Form;
+    ContinueButton.Caption := 'Continue';
+    ContinueButton.ModalResult := mrOk;
+    ContinueButton.Default := True;
+    ContinueButton.Width := ScaleX(80);
+    ContinueButton.Height := ScaleY(24);
+    ContinueButton.Left := Form.ClientWidth - ScaleX(16 + 80 + 8 + 80);
+    ContinueButton.Top := Form.ClientHeight - ScaleY(16 + 24);
+    CancelButton := TNewButton.Create(Form);
+    CancelButton.Parent := Form;
+    CancelButton.Caption := 'Cancel';
+    CancelButton.ModalResult := mrCancel;
+    CancelButton.Cancel := True;
+    CancelButton.Width := ScaleX(80);
+    CancelButton.Height := ScaleY(24);
+    CancelButton.Left := Form.ClientWidth - ScaleX(16 + 80);
+    CancelButton.Top := ContinueButton.Top;
+    Result := Form.ShowModal() = mrOk;
+    RemoveSettings := Result and Box.Checked;
+  finally
+    Form.Free();
+  end;
+end;
+
 function InitializeUninstall(): Boolean;
 begin
-  Result := CloseMultiput();
+  Result := CloseMultiput() and AskAboutSettings();
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if (CurUninstallStep = usPostUninstall) and RemoveSettings then
+    DelTree(ExpandConstant('{userappdata}\multiput'), True, True, True);
 end;

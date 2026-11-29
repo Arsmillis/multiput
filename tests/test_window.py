@@ -205,7 +205,9 @@ assert w.firmware_line.cget("text") == f"Firmware 0.3.1: {window.VERSION} is ava
 
 # Tasks run through app.run_task (here: captured, and played back as the task thread would).
 started = []
-app.run_task = lambda label, work, done=None: started.append((label, work, done)) or True
+app.run_task = lambda label, work, done=None, needs_link=True: started.append((label, work, done)) or \
+    links_needed.append(needs_link) or True
+links_needed = []
 app.cancel_task = lambda: started.append("cancel")
 w.tabs.select(w.tab_frames["connection"])
 # Update firmware: asks first; no firmware file -> explained, nothing started.
@@ -254,6 +256,14 @@ assert started[-1][0] == "testing the speed"
 w.task_cancel.invoke()
 assert started[-1] == "cancel"
 started.clear()
+# Set up again (over USB): the loop stops (no link needed: it's USB), the setup window opens
+# over this one, and closing it ends the task.
+mp.FIRMWARE_DIR.joinpath("multiput.uf2").write_bytes(b"uf2")
+w._setup_again()
+label, work, done = started.pop()
+assert label == "setting up the Pico" and links_needed[-1] is False and w.setup_wizard.page == "connection"
+w.setup_wizard.cancel()                                                            # closed without setting up
+assert work(None, None, {}) == "Setup closed; nothing changed."
 # The tray menu's Update / Speed test / Details open this tab and start the task.
 w.show("connection", "details")
 tick()
@@ -269,6 +279,85 @@ w.close()
 w._tick()
 assert w.closed and not app.live.capturing
 print("window show and close ok")
+
+# The setup window (setup_window.SetupWizard), as at the first start: Wi-Fi, then Bluetooth only.
+import setup_window  # noqa: E402
+import firmware  # noqa: E402
+
+
+def tiny_uf2():
+    """A UF2 holding just a blank settings block (enough for setup to patch)."""
+    data = firmware.SETTINGS_MAGIC + bytes(struct.calcsize(firmware.SETTINGS_FORMAT) - 16)
+    head = struct.pack("<8I", *firmware.UF2_MAGICS, 0x2000, 0x10000000, len(data), 0, 1, 0xE48BFF56)
+    return head + data.ljust(476, b"\0") + struct.pack("<I", firmware.UF2_MAGIC_END)
+
+
+def pump(wizard, until, seconds=5):
+    deadline = time.monotonic() + seconds
+    while not until() and time.monotonic() < deadline:
+        wizard.master.update()
+        time.sleep(0.02)
+    assert until(), f"stuck on page {wizard.page}"
+
+
+setup_cfg, fw_dir, drive = (pathlib.Path(tempfile.mkdtemp()) for _ in range(3))
+(fw_dir / "multiput.uf2").write_bytes(tiny_uf2())
+results = []
+r = tkinter.Tk()
+flow = setup_window.SetupFlow(setup_cfg, store, fw_dir)
+plugged = []
+flow.find_drive = lambda: drive if plugged else None
+wiz = setup_window.SetupWizard(r, flow, results.append)
+assert wiz.page == "connection" and str(r.title()) == "Set up multiput"
+wiz.ssid.set("")
+wiz.next_from_connection()
+assert wiz.page == "connection" and wiz.error.cget("text") == "A Wi-Fi name is required."
+wiz.ssid.set("HomeNet")
+wiz.password.set("correct horse")
+wiz.next_from_connection()
+assert wiz.page == "flash" and wiz.password.get() == ""
+pump(wiz, lambda: True, 0.3)
+assert not (setup_cfg / "multiput.key").exists()                                 # nothing yet: no Pico
+plugged.append(1)                                                                # the Pico shows up
+pump(wiz, lambda: wiz.page == "done")                                            # flashed, then done (Wi-Fi)
+assert (drive / "multiput.uf2").exists() and store.load_key(setup_cfg) == flow.key
+wiz.finish()
+assert results == [True] and store.load_settings(setup_cfg)["link"] == "wifi"
+r.destroy()
+# Bluetooth only: after flashing, the pairing page finds the port.
+r = tkinter.Tk()
+flow = setup_window.SetupFlow(setup_cfg, store, fw_dir)
+flow.find_drive, ports = (lambda: drive), []
+flow.find_port = lambda: ports[0] if ports else None
+results.clear()
+wiz = setup_window.SetupWizard(r, flow, results.append)
+wiz.wifi.set(False)
+wiz.next_from_connection()
+pump(wiz, lambda: wiz.page == "pairing")
+assert str(wiz.next_button.cget("state")) == "disabled"
+ports.append("COM7")                                                             # paired in Windows
+pump(wiz, lambda: str(wiz.next_button.cget("state")) == "normal")
+assert "COM7" in wiz.status.cget("text")
+wiz.next_from_pairing()
+wiz.finish()
+saved = store.load_settings(setup_cfg)
+assert results == [True] and saved["link"] == "bt" and saved["port"] == "COM7" and saved["pico_wifi"] is False
+r.destroy()
+# Not showing up: a hint after a while. Cancel ends it, reporting "not finished".
+setup_window.STILL_WAITING_S = 0.2
+r = tkinter.Tk()
+flow = setup_window.SetupFlow(pathlib.Path(tempfile.mkdtemp()), store, fw_dir)
+flow.find_drive = lambda: None
+results.clear()
+wiz = setup_window.SetupWizard(r, flow, results.append)
+wiz.wifi.set(False)
+wiz.next_from_connection()
+pump(wiz, lambda: "Not showing up?" in wiz.hint.cget("text"))
+wiz.cancel()
+assert results == [False]
+r.destroy()
+setup_window.STILL_WAITING_S = 20
+print("setup window ok")
 
 # As the tray runs it: the window on its own thread, opened, reused, closed and reopened from
 # other threads. Its Tk objects must be freed on its own thread when it closes: a tkinter

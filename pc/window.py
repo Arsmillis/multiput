@@ -387,8 +387,12 @@ class Window:
         self.task_result = ttk.Label(self.task_panel, wraplength=self._px(390), justify="left", style="Hint.TLabel")
         self.task_result.pack(anchor="w", pady=(4, 0))
         self.task_panel_row = 7
-        ttk.Button(f, text="Open log", command=lambda: self.app.command(tray.LOG)).grid(
-            row=9, column=0, sticky="w", pady=(10, 0))
+        bottom = ttk.Frame(f)
+        bottom.grid(row=9, column=0, columnspan=2, sticky="w", pady=(10, 0))
+        ttk.Button(bottom, text="Open log", command=lambda: self.app.command(tray.LOG)).pack(side="left")
+        self.setup_button = ttk.Button(bottom, text="Set up again (over USB)", command=self._setup_again)
+        self.setup_button.pack(side="left", padx=(6, 0))
+        self.task_buttons.append(self.setup_button)
 
     def _fit_tab(self):
         """Size the tabs to the one showing, not the tallest (Buttons)."""
@@ -672,6 +676,34 @@ class Window:
         self.wifi_form.grid_forget()
         self._start_task("changing the Pico's Wi-Fi network",
                          wifi_work(ssid, password, self.app.store, self.app.cfg, self._report))
+
+    def _setup_again(self):
+        """Re-flash the Pico, or set up a new one: the setup window, as a dialog over this one.
+        The loop stops meanwhile and restarts with the new settings when it closes."""
+        import setup_window
+        closed = threading.Event()
+        flow = setup_window.SetupFlow(self.app.cfg, self.app.store, self.app.mp.FIRMWARE_DIR)
+
+        def work(link, key, saved):
+            closed.wait()
+            return "Set up again." if flow.done else "Setup closed; nothing changed." if not flow.flashed else \
+                "The Pico was flashed, but setup wasn't finished."
+
+        if not self.app.run_task("setting up the Pico", work, needs_link=False,
+                                 done=lambda result, error: self.tasks.put(("done", (result, error)))):
+            self._show_task("Another task is still running.")
+            return
+        self._show_task("Setting up the Pico: follow the setup window.", result="")
+        dialog = self.tk.Toplevel(self.root)
+        dialog.transient(self.root)
+
+        def finished(_):
+            dialog.destroy()
+            closed.set()
+            self._load()  # the link and Wi-Fi may have changed
+
+        self.setup_wizard = setup_window.SetupWizard(dialog, flow, finished)
+        dialog.grab_set()
 
     def _speed(self):
         self._start_task("testing the speed", speed_work(self._report))

@@ -17,11 +17,9 @@ TrayIcon (the Win32 tray icon and menu, through ctypes; no extra dependencies), 
 import ctypes
 import os
 import queue
-import subprocess
 import sys
 import threading
 import time
-from pathlib import Path
 
 import events
 import links
@@ -134,16 +132,6 @@ class LogFormat:
         else:
             prefix = "  > " if self.in_session else ""
         return f"{self.clock()}  {prefix}{text}"
-
-
-def console_command(*args):
-    """How to start the console multiput (for the editor, updates and so on)."""
-    if getattr(sys, "frozen", False):
-        return [str(Path(sys.executable).with_name("multiput.exe")), *args]
-    python = Path(sys.executable)
-    if python.name.lower() == "pythonw.exe":
-        python = python.with_name("python.exe")
-    return [str(python), str(Path(__file__).with_name("multiput.py")), *args]
 
 
 def rounded_square(x, y, size):
@@ -422,11 +410,12 @@ class TrayApp:
             self.worker = None
         self.mp.release_single_instance()
 
-    def run_task(self, label, work, done=None):
+    def run_task(self, label, work, done=None, needs_link=True):
         """Run work(link, key, saved) with the Pico to itself (an update, a speed test...): the
-        loop stops meanwhile and restarts afterwards with the saved settings. Everything slow
-        happens on the task's own thread; done(result, error) is called there at the end
-        (error: a message, or None). False if another task is running."""
+        loop stops meanwhile and restarts afterwards with the saved settings (and key). Everything
+        slow happens on the task's own thread; done(result, error) is called there at the end
+        (error: a message, or None). needs_link=False: work gets link=None (setting the Pico up
+        again goes over USB). False if another task is running."""
         with self.task_lock:
             if self.busy:
                 return False
@@ -442,11 +431,12 @@ class TrayApp:
                 self.state.busy = label
                 self.icon.refresh(self.state.badge(), self.state.tooltip())
                 saved = self.store.load_settings(self.cfg) or {}
-                link = self.mp.open_link(self.args, self.cfg, saved, self.task_cancel)
+                link = self.mp.open_link(self.args, self.cfg, saved, self.task_cancel) if needs_link else None
                 try:
-                    result = work(link, self.store.load_key(self.cfg), saved)
+                    result = work(link, self.store.load_key(self.cfg) if needs_link else None, saved)
                 finally:
-                    link.close()
+                    if link:
+                        link.close()
             except links.Stopped:
                 error = "Cancelled."
             except (updater.UpdateError, ValueError, OSError) as e:
@@ -555,10 +545,9 @@ def main(args, cfg, store, mp):
     log = open(log_path, "w", buffering=1, encoding="utf-8")
     sys.stdout = sys.stderr = log
     saved = store.load_settings(cfg)
-    if not (saved and "link" in saved):  # first run: setup needs a console
-        subprocess.run(console_command("--setup", "--no-start"), creationflags=subprocess.CREATE_NEW_CONSOLE)
-        saved = store.load_settings(cfg)
-        if not (saved and "link" in saved):
+    if not (saved and "link" in saved):  # first start: the setup window, then the tray
+        import setup_window
+        if not setup_window.run_first_setup(cfg, store, mp.FIRMWARE_DIR):
             return
     try:
         mp.claim_single_instance()  # before the icon exists, so a second copy leaves no stray icon

@@ -55,14 +55,6 @@ assert s.badge() == ("F", tray.RED) and s.tooltip().startswith("multiput\nStoppe
 assert len(tray.TrayState("x" * 200).tooltip()) <= 127                       # Windows' tooltip limit
 print("errors and tooltip limit ok")
 
-# From source, the tray opens console tasks with python.exe (not the windowless pythonw.exe).
-real = sys.executable
-sys.executable = "C:/Python314/pythonw.exe"  # forward slashes: split into folder and name on any OS
-cmd = tray.console_command("--update")
-sys.executable = real
-assert cmd[0].lower().endswith("python.exe") and cmd[1].endswith("multiput.py") and cmd[2] == "--update"
-print("console command ok")
-
 # Through TrayApp.on_event (what the icon is actually told): the icon must show the state
 # *after* the event. A 0.5.0 pre-release read the state before applying the event, so
 # pause showed green and resume showed grey (one step behind).
