@@ -34,14 +34,16 @@ def parse(version):
 
 def firmware_message(firmware, app=VERSION):
     """What to tell the user about the Pico's firmware version (None: it didn't report one)."""
-    over_usb = "run multiput setup (Start menu: multiput setup) to update it over USB"
+    over_usb = ("set it up again over USB to update it (the multiput window: Connection > "
+                "Set up again; or multiput --setup)")
     if firmware is None:
         return f"Pico firmware is 0.1.0 or older (it doesn't report its version): {over_usb}."
     fw, mine = parse(firmware), parse(app)
     if fw is None or mine is None:
         return f"Pico firmware {firmware} (development build)."
     if fw < mine:
-        how = ("run multiput update (Start menu: multiput update) to update it in place"
+        how = ("update it in place with Update firmware (the multiput window's Connection tab; "
+               "or multiput --update)"
                if fw >= OTA_SINCE else over_usb)
         return f"Pico firmware {firmware} is older than this multiput ({app}): {how}."
     if fw > mine:

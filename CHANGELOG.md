@@ -4,6 +4,19 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-11-28
+### Added
+- **Setup in a window:** the first start shows **Set up multiput** instead of a console wizard, in four steps:
+  1. **Connection:** Wi‑Fi (network and password, with **Show**) or Bluetooth only.
+  2. **Connect the Pico:** hold BOOTSEL and plug it in. multiput finds it, sets it up, and after 20 s says what to check if it doesn't show up.
+  3. **Bluetooth pairing,** if Bluetooth only: a button for Windows' Bluetooth settings, and the COM port found by itself, with a list to pick from as a fallback.
+  4. **Done.**
+- **Set up again (over USB)** in the window's Connection tab, for a new Pico or a re-flash. It keeps your key and button mapping, and multiput reconnects afterwards.
+### Changed
+- **Installer:** its last page offers **Start multiput** (setup the first time) instead of **Set up the Pico now** in a console. After an update, multiput simply starts again.
+- **Start menu:** the console shortcuts for setup, update, button mapping and the performance test are gone (the window does all of these). **multiput**, **multiput (console window)** and **Uninstall** remain. The command line still has `--setup`, `--update`, `--remap` and `--perf-test`.
+- **Messages point to the window:** the ones about updating or re-flashing the Pico now point to the multiput window, not to the removed shortcuts.
+
 ## [0.9.0] - 2026-11-28
 ### Added
 - **Pico tasks in the window:** the Connection tab runs them itself, with a progress bar and the result, instead of opening console windows.

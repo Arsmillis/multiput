@@ -197,7 +197,8 @@ def check_in_place(session):
     fw = session.firmware_version
     if not can_update_in_place(fw):
         raise UpdateError(f"This Pico's firmware ({fw or '0.1.0 or older'}) can't be updated in place. Run multiput "
-                          "setup once over USB (Start menu: multiput setup); after that, multiput --update works "
+                          "setup once over USB (the multiput window: Connection > Set up again; or multiput --setup); after that, "
+                          "updates work "
                           "with the Pico where it is.")
 
 

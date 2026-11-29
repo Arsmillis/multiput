@@ -18,7 +18,8 @@ multiput/
 ├── pc/                     the Windows program (multiput.exe)
 │   ├── multiput.py         entry point: command line, main loop (run_loop)
 │   ├── tray.py             the system tray app (multiputw.exe / --tray): icon, menu, notifications
-│   ├── window.py           the multiput window (Tk): live view, mapping and pause settings, link
+│   ├── window.py           the multiput window (Tk): live view, mapping and pause settings, link, Pico tasks
+│   ├── setup_window.py     first-time setup in a window (also "Set up again"); setup_wizard.py is the console's
 │   ├── events.py           status messages: printed in the console, shown by the tray
 │   ├── controller.py       picks and reads the controller (Xbox via XInput), builds the Switch report, mapping, pause, sticky/turbo
 │   ├── sdl_input.py        other controllers (PlayStation, Switch Pro, generic) through SDL, in the Xbox layout

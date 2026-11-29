@@ -3,9 +3,11 @@
 multiput can measure how quickly the PC reaches the Pico over Wi‑Fi and Bluetooth, on your own hardware and network.
 
 ## Running it
+**The quick way:** **Speed test** in the multiput window's Connection tab measures the link multiput uses, while multiput keeps running. The steps below measure both links, from a terminal.
+
 1. **Close multiput.** The test needs the Pico to itself, and multiput refuses to run twice.
 2. Make sure the Pico is powered: in the Switch dock, or plugged into the PC. For the Bluetooth half, it must be paired with Windows (see the README's [Wi‑Fi or Bluetooth](../README.md#wi-fi-or-bluetooth) section). Otherwise that half is skipped.
-3. Start **Start menu → multiput performance test**. From a terminal, run `multiput --perf-test`; from a source checkout, run `py pc\multiput.py --perf-test` (Bluetooth needs pyserial).
+3. In a terminal, run `"%LOCALAPPDATA%\Programs\multiput\multiput.exe" --perf-test`; from a source checkout, run `py pc\multiput.py --perf-test` (Bluetooth needs pyserial).
 4. Wait about 1.5 minutes: around 45 s per link, with a counter showing progress. The Switch sees an idle controller during the test, so don't play meanwhile.
 
 It prints a table like the one under [Findings](#findings). `--host` (positional, e.g. `multiput --perf-test 192.168.1.50`) and `--bt COM5` override the link details, as for a normal run.

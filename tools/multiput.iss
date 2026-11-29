@@ -37,17 +37,22 @@ Source: "..\NOTICE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
+; Setup, updates, the speed test and the button mapping are all in the multiput window now.
 Name: "{group}\multiput"; Filename: "{app}\multiputw.exe"
 Name: "{group}\multiput (console window)"; Filename: "{app}\multiput.exe"
-Name: "{group}\multiput setup (flash the Pico)"; Filename: "{app}\multiput.exe"; Parameters: "--setup"
-Name: "{group}\multiput update (Pico stays in place)"; Filename: "{app}\multiput.exe"; Parameters: "--update"
-Name: "{group}\multiput button mapping"; Filename: "{app}\multiput.exe"; Parameters: "--remap"
-Name: "{group}\multiput performance test"; Filename: "{app}\multiput.exe"; Parameters: "--perf-test"
 Name: "{group}\Uninstall multiput"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\multiput"; Filename: "{app}\multiputw.exe"; Tasks: desktopicon
 
+[InstallDelete]
+; Start-menu shortcuts of earlier versions, for the console tasks the window now does.
+Type: files; Name: "{group}\multiput setup (flash the Pico).lnk"
+Type: files; Name: "{group}\multiput update (Pico stays in place).lnk"
+Type: files; Name: "{group}\multiput button mapping.lnk"
+Type: files; Name: "{group}\multiput performance test.lnk"
+
 [Run]
-Filename: "{app}\multiput.exe"; Parameters: "--setup"; Description: "Set up the Pico now"; Flags: postinstall nowait skipifsilent
+; The first start shows the setup window; after an update, multiput just starts.
+Filename: "{app}\multiputw.exe"; Description: "Start multiput"; Flags: postinstall nowait skipifsilent
 
 [UninstallDelete]
 ; Safety net: the shared libraries folder, whatever is left in it.

@@ -285,7 +285,45 @@ assert "older than" in version.firmware_message("0.9.9", "0.10.0")
 assert "newer than" in version.firmware_message("0.10.0", "0.9.9")
 assert "development build" in version.firmware_message("dev", "0.1.0")
 assert "0.1.0 or older" in version.firmware_message(None, "0.2.0")
-assert "multiput update" in version.firmware_message("0.3.0", "0.4.0")   # can update in place
+assert "Update firmware" in version.firmware_message("0.3.0", "0.4.0")   # can update in place
 assert "over USB" in version.firmware_message("0.2.0", "0.4.0")          # too old: USB setup
 print("version ok")
+
+# The setup window's logic (setup_window.SetupFlow): validate, flash, save the key only once
+# the Pico has it, then the PC's settings, keeping the other saved settings.
+import setup_window  # noqa: E402
+cfg = pathlib.Path(tempfile.mkdtemp())
+fw_dir = pathlib.Path(tempfile.mkdtemp())
+(fw_dir / "multiput.uf2").write_bytes(make_uf2(flash))
+store.save_settings(cfg, {"buttons": {"A": "B"}, "ssid": "OldNet"})       # e.g. a re-setup: keep the mapping
+f = setup_window.SetupFlow(cfg, store, fw_dir)
+assert f.ssid == "OldNet" and f.use_wifi                                    # last network offered
+for bad in [("", "password123"), ("x" * 33, "password123"), ("HomeNet", "short")]:
+    try:
+        f.configure(True, *bad)
+        raise AssertionError(f"accepted {bad}")
+    except ValueError:
+        pass
+f.configure(True, " HomeNet ", "correct horse")
+assert f.ssid == "HomeNet" and not (cfg / "multiput.key").exists()          # nothing saved yet
+drive = pathlib.Path(tempfile.mkdtemp())
+f.flash(drive)
+written = firmware.read_settings((drive / "multiput.uf2").read_bytes())
+assert written == firmware.pack_settings(f.key, "HomeNet", "correct horse")
+assert store.load_key(cfg) == f.key and f.flashed and not f.done          # the key once the Pico has it
+assert store.load_settings(cfg) == {"buttons": {"A": "B"}, "ssid": "OldNet"}  # the PC's settings only at the end
+f.finish()
+assert store.load_settings(cfg) == {"buttons": {"A": "B"}, "ssid": "HomeNet", "pico_wifi": True,
+                                    "link": "wifi", "host": "multiput.local"} and f.done
+assert b"correct horse" not in (cfg / "settings.json").read_bytes()
+# Set up again, Bluetooth only: same key (the Pico can keep working), Bluetooth link and port.
+again = setup_window.SetupFlow(cfg, store, fw_dir)
+assert again.key == f.key
+again.configure(False)
+again.flash(drive)
+again.finish("COM5")
+saved = store.load_settings(cfg)
+assert saved["link"] == "bt" and saved["port"] == "COM5" and saved["pico_wifi"] is False and "host" not in saved
+assert saved["buttons"] == {"A": "B"}
+print("setup window flow ok")
 print("ALL OK")
