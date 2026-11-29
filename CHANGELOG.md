@@ -16,6 +16,8 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 - **Installer:** its last page offers **Start multiput** (setup the first time) instead of **Set up the Pico now** in a console. After an update, multiput simply starts again.
 - **Start menu:** the console shortcuts for setup, update, button mapping and the performance test are gone (the window does all of these). **multiput**, **multiput (console window)** and **Uninstall** remain. The command line still has `--setup`, `--update`, `--remap` and `--perf-test`.
 - **Messages point to the window:** the ones about updating or re-flashing the Pico now point to the multiput window, not to the removed shortcuts.
+- **Uninstalling** offers **Also remove my settings and key** (unticked). It explains that they're kept so a reinstall continues where you left off, because the Pico only works with its key.
+- **README:** it explains where multiput keeps the program and your settings and key, and links Raspberry Pi's instructions for wiping a Pico completely.
 
 ## [0.9.0] - 2026-11-28
 ### Added

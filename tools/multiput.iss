@@ -99,7 +99,76 @@ begin
   Result := CloseMultiput();
 end;
 
+// Your settings and key live apart from the program, in %APPDATA%\multiput, and are kept by
+// default: reinstalling or updating then continues where you left off, and the Pico only
+// accepts the key it was set up with. The uninstaller offers to remove them (unticked).
+var
+  RemoveSettings: Boolean;
+
+function AskAboutSettings(): Boolean;
+var
+  Form: TSetupForm;
+  Note: TNewStaticText;
+  Box: TNewCheckBox;
+  ContinueButton, CancelButton: TNewButton;
+begin
+  Result := True;
+  RemoveSettings := False;
+  if UninstallSilent then
+    Exit;  // keep them
+  Form := CreateCustomForm(ScaleX(420), ScaleY(170), False, True);
+  try
+    Form.Caption := 'Uninstall multiput';
+    Note := TNewStaticText.Create(Form);
+    Note.Parent := Form;
+    Note.Left := ScaleX(16);
+    Note.Top := ScaleY(16);
+    Note.Width := Form.ClientWidth - ScaleX(32);
+    Note.WordWrap := True;
+    Note.AutoSize := True;
+    Note.Caption := 'multiput keeps your settings and key in ' + ExpandConstant('{userappdata}\multiput') +
+      ', so that reinstalling or updating continues where you left off: your button mapping stays, and ' +
+      'your Pico only works with the key it was set up with. Remove them for a completely fresh start ' +
+      '(you then set the Pico up again).';
+    Box := TNewCheckBox.Create(Form);
+    Box.Parent := Form;
+    Box.Left := ScaleX(16);
+    Box.Top := Note.Top + Note.Height + ScaleY(12);
+    Box.Width := Form.ClientWidth - ScaleX(32);
+    Box.Caption := 'Also remove my settings and key';
+    Box.Checked := False;
+    ContinueButton := TNewButton.Create(Form);
+    ContinueButton.Parent := Form;
+    ContinueButton.Caption := 'Continue';
+    ContinueButton.ModalResult := mrOk;
+    ContinueButton.Default := True;
+    ContinueButton.Width := ScaleX(80);
+    ContinueButton.Height := ScaleY(24);
+    ContinueButton.Left := Form.ClientWidth - ScaleX(16 + 80 + 8 + 80);
+    ContinueButton.Top := Form.ClientHeight - ScaleY(16 + 24);
+    CancelButton := TNewButton.Create(Form);
+    CancelButton.Parent := Form;
+    CancelButton.Caption := 'Cancel';
+    CancelButton.ModalResult := mrCancel;
+    CancelButton.Cancel := True;
+    CancelButton.Width := ScaleX(80);
+    CancelButton.Height := ScaleY(24);
+    CancelButton.Left := Form.ClientWidth - ScaleX(16 + 80);
+    CancelButton.Top := ContinueButton.Top;
+    Result := Form.ShowModal() = mrOk;
+    RemoveSettings := Result and Box.Checked;
+  finally
+    Form.Free();
+  end;
+end;
+
 function InitializeUninstall(): Boolean;
 begin
-  Result := CloseMultiput();
+  Result := CloseMultiput() and AskAboutSettings();
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if (CurUninstallStep = usPostUninstall) and RemoveSettings then
+    DelTree(ExpandConstant('{userappdata}\multiput'), True, True, True);
 end;

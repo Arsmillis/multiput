@@ -106,12 +106,18 @@ With Steam running, Steam Input may present a PlayStation or Switch Pro controll
    4. **Done:** click **Finish**. multiput starts in the system tray, next to the clock.
 3. **Plug the Pico into a USB port on the Switch 2 dock.** The Switch sees the controller straight away; no setting needs changing. The Pico's LED blinks fast while it joins Wi‑Fi, slowly while it waits for the PC, and stays on once multiput is connected. When the tray icon shows a green **C**, presses go to both devices.
 
+**Where multiput keeps things:**
+- **The program** is in `%LOCALAPPDATA%\Programs\multiput`.
+- **Your settings, key and log** are in `%APPDATA%\multiput`, apart from the program. Updating, uninstalling and reinstalling keep them, so you continue where you left off: your button mapping stays, and the Pico only works with the key it was set up with.
+- **A completely fresh start:** remove that folder, either with the uninstaller's option or by hand. The next start then shows the setup window again.
+
 **Later:**
 - **Start multiput** from the desktop shortcut whenever you want to play. Click its tray icon for the multiput window ([Use](#use)).
 - **To update the Pico's firmware or change its Wi‑Fi network,** leave the Pico where it is: in the multiput window's **Connection** tab, use **Update firmware** or **Change Wi‑Fi network**. The update goes over Wi‑Fi or Bluetooth, whichever multiput uses, and the Pico restarts with it. Updates keep the Pico's Bluetooth pairing from firmware 0.3.1 on. Updating an older Pico resets the pairing once, and Windows re-pairs by itself, which takes a minute or two. If the Pico has no Wi‑Fi yet, or can't reach its network, switch to Bluetooth first (Connection tab).
 - **Coming from multiput 0.2.0 or earlier?** Use **Set up again (over USB)** in the Connection tab once. The new firmware needs a different flash layout, which only a USB flash can set up. After that, updates work in place.
 - **To set up a new Pico, or as a fallback if an update ever fails,** use **Set up again (over USB)** in the Connection tab. It offers the network name you used last time, and keeps your key and button mapping.
-- **To uninstall,** go to Settings → Apps → Installed apps → multiput → Uninstall. If multiput is running, it asks to close it first. Your key and settings stay in `%APPDATA%\multiput`; delete that folder too if you won't reinstall.
+- **To uninstall,** go to Settings → Apps → Installed apps → multiput → Uninstall. If multiput is running, it asks to close it first. It then offers **Also remove my settings and key** (unticked, so they're kept for a reinstall). Tick it if you won't reinstall, or want a fresh start.
+- **To wipe the Pico completely,** for example before giving it away, erase its flash. It stores your Wi‑Fi password and multiput's key. Raspberry Pi's `flash_nuke.uf2` does this: copy it onto the Pico in BOOTSEL mode, as described in [Resetting flash memory](https://www.raspberrypi.com/documentation/microcontrollers/pico-series.html#reset-flash-memory). To use it with multiput again afterwards, set it up again (Connection tab → **Set up again (over USB)**).
 
 ## Use
 Double-click the **multiput** desktop shortcut. multiput starts in the **system tray**, next to the clock; you may need to click ^ to see its icon. The icon is a letter on a coloured square:
