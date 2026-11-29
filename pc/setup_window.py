@@ -257,8 +257,10 @@ class SetupWizard:
     def _on_hint(self, drives):
         if self.page == "flash":
             self.hint.configure(text="Not showing up? Unplug it, hold BOOTSEL, and plug it in again. Use a data "
-                                     "cable: charge-only cables don't work. A drive named RPI-RP2 should appear "
-                                     f"(drives seen now: {drives}).")
+                                     "cable: charge-only cables don't work. Still nothing, or an \"Unknown USB "
+                                     "device\"? Try another USB port, ideally one on the back of the PC: some "
+                                     "front-panel ports and hubs don't work with the Pico. A drive named RPI-RP2 "
+                                     f"should appear (drives seen now: {drives}).")
 
     def _on_flashed(self, _):
         if self.page == "flash":

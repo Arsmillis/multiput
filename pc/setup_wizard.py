@@ -47,6 +47,7 @@ def wait_for_pico_drive():
             drives = [f"{c}:" for c in string.ascii_uppercase if os.path.exists(f"{c}:/")]
             print(f"Still waiting. Drives seen: {' '.join(drives) or 'none'}.")
             print("  No RPI-RP2 drive? Unplug the Pico, hold BOOTSEL, and plug it in again (use a data cable).")
+            print("  Still nothing, or an \"Unknown USB device\"? Try another USB port, ideally on the back of the PC.")
             print("  RPI-RP2 drive visible in Explorer? Run setup again with --drive, e.g. --drive E:\\")
             hinted = True
         time.sleep(0.5)
