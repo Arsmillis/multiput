@@ -116,7 +116,7 @@ begin
   RemoveSettings := False;
   if UninstallSilent then
     Exit;  // keep them
-  Form := CreateCustomForm(ScaleX(420), ScaleY(170), False, True);
+  Form := CreateCustomForm(420, 150, False, True);  // unscaled: CreateCustomForm scales for the display itself
   try
     Form.Caption := 'Uninstall multiput';
     Note := TNewStaticText.Create(Form);
@@ -135,8 +135,11 @@ begin
     Box.Left := ScaleX(16);
     Box.Top := Note.Top + Note.Height + ScaleY(12);
     Box.Width := Form.ClientWidth - ScaleX(32);
+    Box.Height := ScaleY(22);  // the default is too short for the text on scaled displays
     Box.Caption := 'Also remove my settings and key';
     Box.Checked := False;
+    // Fit the window to its content, with the buttons below.
+    Form.ClientHeight := Box.Top + Box.Height + ScaleY(20 + 24 + 16);
     ContinueButton := TNewButton.Create(Form);
     ContinueButton.Parent := Form;
     ContinueButton.Caption := 'Continue';
