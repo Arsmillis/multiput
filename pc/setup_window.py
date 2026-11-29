@@ -17,6 +17,7 @@ import time
 
 import firmware
 import setup_wizard
+import theme
 from links import find_bt_port
 
 STILL_WAITING_S = setup_wizard.STILL_WAITING_S  # then explain what to check
@@ -95,10 +96,10 @@ class SetupWizard:
         master.title("Set up multiput")
         master.resizable(False, False)
         master.protocol("WM_DELETE_WINDOW", self.cancel)
-        style = ttk.Style(master)
-        style.configure("Title.TLabel", font=("Segoe UI", 12, "bold"))
-        style.configure("Hint.TLabel", foreground="#5F6368")
-        style.configure("Error.TLabel", foreground="#C5221F")
+        look = theme.resolve(flow.saved)  # light or dark, like the multiput window
+        theme.apply(master, look)
+        ttk.Style(master).configure("Title.TLabel", font=("Segoe UI", 12, "bold"))
+        theme.dark_title_bar(master, look.dark)
         self.body = ttk.Frame(master, padding=16)
         self.body.pack(fill="both", expand=True)
         self.buttons = ttk.Frame(master, padding=(16, 0, 16, 16))

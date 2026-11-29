@@ -18,16 +18,16 @@ import links  # noqa: E402
 import tray  # noqa: E402
 
 s = tray.TrayState("Wi-Fi")
-assert s.badge() == ("W", tray.AMBER) and "Looking for the Pico over Wi-Fi" in s.tooltip()
+assert s.badge() == ("W", "waiting") and "Looking for the Pico over Wi-Fi" in s.tooltip()
 # Routine start-up: no notifications.
 assert s.on_event("Waiting for the Pico...", events.INFO) is None
 assert s.on_event("Pico session started.", events.PICO_UP) is None
 assert s.on_event("Pico firmware 0.5.0 (up to date).", events.FIRMWARE_OK) is None
-assert s.badge() == ("W", tray.AMBER) and "Waiting for a controller" in s.tooltip()
+assert s.badge() == ("W", "waiting") and "Waiting for a controller" in s.tooltip()
 assert s.on_event("Controller connected: DualSense Wireless Controller.", events.CONTROLLER_UP,
                   "DualSense Wireless Controller") is None
 # The tooltip: multiput, the status, and the controller in use, on separate lines.
-assert s.badge() == ("C", tray.GREEN)
+assert s.badge() == ("C", "connected")
 assert s.tooltip() == "multiput\nSending to the console over Wi-Fi\nDualSense Wireless Controller", s.tooltip()
 # The menu shows the same status, one item per line (menu items can't break lines), without "multiput".
 app = object.__new__(tray.TrayApp)
@@ -39,11 +39,11 @@ print("start-up ok")
 
 # Things worth a notification.
 title, text, warning = s.on_event("Paused: ...", events.PAUSED)
-assert title == "Paused" and not warning and s.badge() == ("P", tray.GREY) and s.tooltip().split("\n")[1:] == ["Paused: the console gets no input", "DualSense Wireless Controller"]
-assert s.on_event("Resumed: ...", events.RESUMED)[0] == "Resumed" and s.badge() == ("C", tray.GREEN)
+assert title == "Paused" and not warning and s.badge() == ("P", "paused") and s.tooltip().split("\n")[1:] == ["Paused: the console gets no input", "DualSense Wireless Controller"]
+assert s.on_event("Resumed: ...", events.RESUMED)[0] == "Resumed" and s.badge() == ("C", "connected")
 title, _, warning = s.on_event("Lost contact with the Pico; ...", events.PICO_LOST)
-assert title == "Lost contact with the Pico" and warning and s.badge() == ("W", tray.AMBER) and "Reconnecting" in s.tooltip()
-assert s.on_event("Reconnected to the Pico.", events.PICO_UP)[0] == "Reconnected" and s.badge() == ("C", tray.GREEN)
+assert title == "Lost contact with the Pico" and warning and s.badge() == ("W", "waiting") and "Reconnecting" in s.tooltip()
+assert s.on_event("Reconnected to the Pico.", events.PICO_UP)[0] == "Reconnected" and s.badge() == ("C", "connected")
 assert s.on_event("Controller not connected; waiting...", events.CONTROLLER_LOST)[0] == "Controller disconnected"
 assert s.on_event("Controller not connected; waiting...", events.CONTROLLER_LOST) is None  # only once
 assert s.on_event("Pico firmware 0.4.0 is older ...", events.FIRMWARE_UPDATE)[0] == "Pico firmware"
@@ -51,7 +51,7 @@ assert s.on_event("Keyboard shortcut not available: ...", events.WARNING)[2] is 
 print("notifications ok")
 
 s.fail("Couldn't find the Pico's Bluetooth COM port.")
-assert s.badge() == ("F", tray.RED) and s.tooltip().startswith("multiput\nStopped: Couldn't find")   # failed: red F
+assert s.badge() == ("F", "failed") and s.tooltip().startswith("multiput\nStopped: Couldn't find")   # failed: red F
 assert len(tray.TrayState("x" * 200).tooltip()) <= 127                       # Windows' tooltip limit
 print("errors and tooltip limit ok")
 
@@ -65,17 +65,18 @@ class FakeIcon:
         self.shown.append(args)
 app = object.__new__(tray.TrayApp)
 app.state, app.icon = tray.TrayState("Wi-Fi"), FakeIcon()
-app.log_format = tray.LogFormat()
+app.log_format, app.look = tray.LogFormat(), tray.theme.resolve({}, lambda: False)
 for text, kind in [("Pico session started.", events.PICO_UP), ("Controller connected: Xbox-compatible controller (slot 0).", events.CONTROLLER_UP),
                    ("Paused: ...", events.PAUSED), ("Resumed: ...", events.RESUMED)]:
     app.on_event(text, kind)
 shown = [args[0] for args in app.icon.shown]
-assert shown[1:] == [("C", tray.GREEN), ("P", tray.GREY), ("C", tray.GREEN)], shown
+look = app.look
+assert shown[1:] == [("C", look.rgb("connected")), ("P", look.rgb("paused")), ("C", look.rgb("connected"))], shown
 print("icon follows events ok")
 
 busy = tray.TrayState("Wi-Fi")
 busy.busy = "updating the Pico"                   # a task has the Pico
-assert busy.badge() == ("W", tray.AMBER) and busy.tooltip() == "multiput\nBusy: updating the Pico"
+assert busy.badge() == ("W", "waiting") and busy.tooltip() == "multiput\nBusy: updating the Pico"
 # The Pico's firmware version comes with its event (shown in the window's Connection tab).
 fw = tray.TrayState("Wi-Fi")
 assert fw.on_event("Pico firmware 0.8.0 (up to date).", events.FIRMWARE_OK, "0.8.0") is None and fw.firmware == "0.8.0"
@@ -101,7 +102,7 @@ class FakeLink:
 app = object.__new__(tray.TrayApp)
 app.state, app.icon, app.busy, app.task_cancel = tray.TrayState("Wi-Fi"), FakeIcon(), None, None
 app.task_lock, app.commands, app.cfg, app.args = threading.Lock(), queue.Queue(), None, None
-app.log_format = tray.LogFormat()
+app.log_format, app.look = tray.LogFormat(), tray.theme.resolve({}, lambda: False)
 app.store = types.SimpleNamespace(load_settings=lambda cfg: {"link": "wifi"}, load_key=lambda cfg: b"k" * 32)
 links_opened = []
 def open_link(args, cfg, saved, stop):
@@ -113,7 +114,7 @@ app.stop_worker, app.start_worker = stopped.set, restarted.set
 app.state.paused = True
 finished, gate = queue.Queue(), threading.Event()
 def work(link, key, saved):
-    assert stopped.is_set() and app.state.busy == "testing" and app.state.badge() == ("W", tray.AMBER)
+    assert stopped.is_set() and app.state.busy == "testing" and app.state.badge() == ("W", "waiting")
     gate.wait(2)
     return f"used {link.name} with a {len(key)}-byte key"
 assert app.run_task("testing", work, lambda result, error: finished.put((result, error)))
@@ -124,7 +125,7 @@ assert restarted.is_set() and app.busy is None and not app.state.busy and links_
 assert app.commands.get_nowait() == "pause"                         # paused before: paused again
 app.on_event("Pico session started.", events.PICO_UP)
 app.on_event("Controller connected: Pad.", events.CONTROLLER_UP, "Pad")
-assert app.icon.shown[-1][0] == ("C", tray.GREEN), app.icon.shown
+assert app.icon.shown[-1][0] == ("C", app.look.rgb("connected")), app.icon.shown
 # A task's failure comes back as a message, and the loop restarts anyway.
 restarted.clear()
 def failing(link, key, saved):
