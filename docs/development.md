@@ -20,6 +20,7 @@ multiput/
 │   ├── tray.py             the system tray app (multiputw.exe / --tray): icon, menu, notifications
 │   ├── window.py           the multiput window (Tk): live view, mapping and pause settings, link, Pico tasks
 │   ├── setup_window.py     first-time setup in a window (also "Set up again"); setup_wizard.py is the console's
+│   ├── theme.py            light/dark (or following Windows), colour schemes, contrast, Tk styling
 │   ├── events.py           status messages: printed in the console, shown by the tray
 │   ├── controller.py       picks and reads the controller (Xbox via XInput), builds the Switch report, mapping, pause, sticky/turbo
 │   ├── sdl_input.py        other controllers (PlayStation, Switch Pro, generic) through SDL, in the Xbox layout
@@ -60,6 +61,7 @@ multiput/
 │   ├── test_release.py     release notes generation, release.sh --verify
 │   ├── test_loop.py        run_loop on a thread with stop and commands, as the tray runs it
 │   ├── test_sdl_resources.py  SDL mustn't leak Windows window objects (Windows Python)
+│   ├── test_theme.py       themes, colour schemes, custom colours, and the contrast every scheme keeps
 │   ├── test_tray.py        the tray's status logic (icon colour, tooltip, notifications)
 │   └── test_window.py      the window: its logic everywhere, its Tk widgets with Windows Python
 └── build/                  everything generated (git-ignored)
@@ -177,4 +179,5 @@ multiput uses [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.PATCH`, s
 - `python3 tests/test_ota.py`: over-the-air updates, the PC's updater against the Pico's `ota.h`.
 - `python3 tests/test_loop.py`: the main loop as the tray runs it (stop, pause, reload, the window's live view and press recording).
 - `python3 tests/test_tray.py`: the tray's status logic and menu.
+- `python3 tests/test_theme.py`: the look (light, dark, following Windows), colour schemes, custom colours, and the contrast every scheme must keep.
 - `python3 tests/test_window.py`: the multiput window. Its logic runs everywhere; its Tk part needs Windows Python (WSL's has no Tk), so `tools\build.bat` runs it there, and you can run it with `py tests\test_window.py`.

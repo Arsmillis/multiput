@@ -23,9 +23,9 @@ import time
 
 import events
 import links
+import theme
 import updater
 
-GREEN, AMBER, GREY, RED = (0x2E, 0xB8, 0x4F), (0xF0, 0x8C, 0x00), (0x80, 0x80, 0x80), (0xD9, 0x30, 0x25)
 
 
 class TrayState:
@@ -72,16 +72,17 @@ class TrayState:
         self.error, self.pico = text, None
 
     def badge(self):
-        """(letter, colour) for the icon: C connected, W waiting, P paused, F failed."""
+        """(letter, role) for the icon: C connected, W waiting, P paused, F failed. The colour
+        for each role comes from the colour scheme (theme.py)."""
         if self.error:
-            return "F", RED
+            return "F", "failed"
         if self.busy:
-            return "W", AMBER
+            return "W", "waiting"
         if self.paused:
-            return "P", GREY
+            return "P", "paused"
         if self.pico == "up" and self.controller:
-            return "C", GREEN
-        return "W", AMBER
+            return "C", "connected"
+        return "W", "waiting"
 
     def status_lines(self):
         """The status, and the controller in use (when there is one)."""
@@ -134,12 +135,29 @@ class LogFormat:
         return f"{self.clock()}  {prefix}{text}"
 
 
-def rounded_square(x, y, size):
-    """How much of pixel (x, y) the icon's rounded square covers (0..1, smoothed edges)."""
-    radius, half = size * 0.22, size / 2
-    dx = max(abs(x + 0.5 - half) - (half - radius), 0)
-    dy = max(abs(y + 0.5 - half) - (half - radius), 0)
+def rounded_square(x, y, size, inset=0.0):
+    """How much of pixel (x, y) the icon's rounded square covers (0..1, smoothed edges).
+    inset: the same square shrunk by that many pixels on every side (the border's inner edge)."""
+    centre, half = size / 2, size / 2 - inset
+    radius = max(size * 0.22 - inset, 0.5)
+    dx = max(abs(x + 0.5 - centre) - (half - radius), 0)
+    dy = max(abs(y + 0.5 - centre) - (half - radius), 0)
     return max(0.0, min(1.0, radius + 0.5 - (dx * dx + dy * dy) ** 0.5))
+
+
+def border_width(size):
+    """The badge's black border: 1 px at 16 px, wider on bigger (high-DPI) icons."""
+    return max(1.0, size / 16)
+
+
+def badge_pixel(x, y, size, fill):
+    """(alpha 0..1, (r, g, b)) of one icon pixel: the fill colour, ringed by a black border that
+    makes the badge stand out on a taskbar of almost any colour."""
+    outer = rounded_square(x, y, size)
+    if outer <= 0:
+        return 0.0, fill
+    share = rounded_square(x, y, size, border_width(size)) / outer  # how much of it is fill, not border
+    return outer, tuple(round(c * share) for c in fill)
 
 
 # ---- Win32 ------------------------------------------------------------------------------
@@ -216,7 +234,7 @@ class TrayIcon:
         self.taskbar_created = self.user32.RegisterWindowMessageW("TaskbarCreated")
         self.hwnd = self.user32.CreateWindowExW(0, "multiputTray", "multiput", 0, 0, 0, 0, 0, None, None, hinst, None)
         self.icons = {}
-        self.badge, self.tip, self.pending = ("W", AMBER), "multiput", []
+        self.badge, self.tip, self.pending = ("W", theme.resolve(None).rgb("waiting")), "multiput", []
         self._add()
 
     def _icon(self, badge):
@@ -243,16 +261,17 @@ class TrayIcon:
         bits = ctypes.c_void_p()
         colour_bmp = self.gdi32.CreateDIBSection(None, ctypes.byref(header), 0, ctypes.byref(bits), None, 0)
         pixels = (ctypes.c_uint32 * (size * size)).from_address(bits.value)
-        coverage = [rounded_square(x, y, size) for y in range(size) for x in range(size)]
-        for i, a in enumerate(coverage):
-            pixels[i] = (r << 16) | (g << 8) | b
+        shape = [badge_pixel(x, y, size, (r, g, b)) for y in range(size) for x in range(size)]
+        for i, (_alpha, (pr, pg, pb)) in enumerate(shape):
+            pixels[i] = (pr << 16) | (pg << 8) | pb
         # The letter, through GDI: bold, white, centred, smoothed against the background colour.
         dc = self.gdi32.CreateCompatibleDC(None)
         old_bmp = self.gdi32.SelectObject(dc, colour_bmp)
         font = self.gdi32.CreateFontW(-int(size * 0.78), 0, 0, 0, 700, 0, 0, 0, 1, 0, 0, 4, 0, "Segoe UI")
         old_font = self.gdi32.SelectObject(dc, font)
         self.gdi32.SetBkMode(dc, 1)                # transparent
-        self.gdi32.SetTextColor(dc, 0x00FFFFFF)    # white
+        self.gdi32.SetTextColor(dc, 0x00FFFFFF if theme.text_on("#%02X%02X%02X" % (r, g, b)) == "#FFFFFF"
+                                else 0)            # white, or black on a light colour
         rect = self.w.RECT(0, 0, size, size)
         self.user32.DrawTextW(dc, letter, -1, ctypes.byref(rect), 0x1 | 0x4 | 0x20)  # centre, vcentre, one line
         self.gdi32.GdiFlush()
@@ -261,8 +280,8 @@ class TrayIcon:
         self.gdi32.DeleteObject(font)
         self.gdi32.DeleteDC(dc)
         # GDI clears the alpha of the pixels it drew: set every pixel's alpha from the shape.
-        for i, a in enumerate(coverage):
-            pixels[i] = (int(a * 255) << 24) | (pixels[i] & 0x00FFFFFF)
+        for i, (alpha, _rgb) in enumerate(shape):
+            pixels[i] = (int(alpha * 255) << 24) | (pixels[i] & 0x00FFFFFF)
         mask = (ctypes.c_ubyte * (((size + 15) // 16) * 2 * size))()  # all zero: the alpha channel decides
         mask_bmp = self.gdi32.CreateBitmap(size, size, 1, 1, mask)
         info = ICONINFO(fIcon=True, hbmMask=mask_bmp, hbmColor=colour_bmp)
@@ -366,8 +385,27 @@ class TrayApp:
         self.busy, self.task_cancel, self.task_lock = None, None, threading.Lock()  # see run_task
         self.live, self.window = mp.LiveInput(), None  # what the loop is doing; the multiput window
         self.log_format = LogFormat()
+        self.look = theme.resolve(self.saved)  # the tray icon's colours
         self.icon = TrayIcon(self.menu, self.command, on_click=self.open_window)
         events.set_handler(self.on_event)
+
+    def icon_badge(self):
+        """The tray icon's (letter, rgb): the state's letter in the colour scheme's colour."""
+        letter, role = self.state.badge()
+        return letter, self.look.rgb(role)
+
+    def save_look(self, theme_name, scheme, custom):
+        """Save the theme and colours (from the window's Look tab); the icon follows at once."""
+        saved = self.store.load_settings(self.cfg) or {}
+        for key, value, default in (("theme", theme_name, "system"), ("colour_scheme", scheme, theme.DEFAULT_SCHEME),
+                                    ("custom_colours", custom, {})):
+            if value and value != default:
+                saved[key] = value
+            else:
+                saved.pop(key, None)
+        self.store.save_settings(self.cfg, saved)
+        self.look = theme.resolve(saved)
+        self.icon.refresh(self.icon_badge(), self.state.tooltip())
 
     def log(self, text, kind=None):
         print(self.log_format.line(text, kind), flush=True)  # stdout is the log file
@@ -378,7 +416,7 @@ class TrayApp:
     def on_event(self, text, kind, subject=None):
         self.log(text, kind)
         notification = self.state.on_event(text, kind, subject)  # first: the icon must show the state after the event
-        self.icon.refresh(self.state.badge(), self.state.tooltip(), notification)
+        self.icon.refresh(self.icon_badge(), self.state.tooltip(), notification)
 
     def start_worker(self):
         self.mp.claim_single_instance()
@@ -398,7 +436,7 @@ class TrayApp:
                 text = str(e.code if isinstance(e, SystemExit) else e)
                 self.log(f"Error: {text}")
                 self.state.fail(text)
-                self.icon.refresh(self.state.badge(), self.state.tooltip(), ("multiput stopped", text, True))
+                self.icon.refresh(self.icon_badge(), self.state.tooltip(), ("multiput stopped", text, True))
 
         self.worker = threading.Thread(target=work, daemon=True)
         self.worker.start()
@@ -429,7 +467,7 @@ class TrayApp:
                 self.stop_worker()
                 self.state = TrayState(self.state.link_name)
                 self.state.busy = label
-                self.icon.refresh(self.state.badge(), self.state.tooltip())
+                self.icon.refresh(self.icon_badge(), self.state.tooltip())
                 saved = self.store.load_settings(self.cfg) or {}
                 link = self.mp.open_link(self.args, self.cfg, saved, self.task_cancel) if needs_link else None
                 try:
@@ -447,7 +485,7 @@ class TrayApp:
                 self.log(("Failed: " + error) if error else (result or "Done."))
                 self.busy = None
                 self.state = TrayState(self.state.link_name)  # not busy: shown until the loop reports in
-                self.icon.refresh(self.state.badge(), self.state.tooltip())
+                self.icon.refresh(self.icon_badge(), self.state.tooltip())
                 self.start_worker()
                 if was_paused:  # stay paused across the restart
                     self.commands.put("pause")

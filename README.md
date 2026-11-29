@@ -139,6 +139,11 @@ Notifications tell you when multiput loses or regains contact with the Pico, whe
   - **Speed test:** measures the current link and says how long a press takes to reach the Pico.
   - **Details:** the Pico's firmware and diagnostics.
 
+- **Look tab:**
+  - **Theme:** **Follow Windows** (the default), **Light** or **Dark**. Following Windows also follows it when you switch Windows between light and dark.
+  - **Colours:** **Standard**; **Colour-blind safe (blue / orange)**, using Okabe–Ito colours that stay distinguishable with common colour vision deficiencies; or **High contrast**. Any colour can also be changed on its own (**Change**), and **Reset colours** goes back.
+  - **Not colour alone:** the tray icon's badge follows the colours too. The letters (C, W, P, F), the thick outline on pressed buttons in the picture, and bold rows carry the same meaning as the colours.
+
 Every change is saved and used at once, with no restart. While the window waits for a press, the console gets no input, so recording a button or combo never reaches the console. The window can stay open while you play, or be closed; multiput keeps running in the tray either way.
 
 **Right-click the icon** for the menu: **Open multiput**, Pause / Resume, Link ▸ Wi‑Fi / Bluetooth, Button mapping (the window's Buttons tab), Update the Pico, Speed test, Pico details (these three open the Connection tab and start there), Open log, and Quit.

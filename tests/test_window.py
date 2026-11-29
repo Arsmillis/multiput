@@ -14,6 +14,7 @@ import struct
 import sys
 import tempfile
 import time
+import types
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "pc"))
@@ -73,6 +74,10 @@ store.save_settings(app.cfg, {"link": "wifi", "host": "multiput.local"})
 app.state, app.live, app.busy, app.window = tray.TrayState("Wi-Fi"), mp.LiveInput(), None, None
 app.state.on_event("Pico session started.", "pico_up")
 app.state.on_event("Controller connected.", "controller_up", "DualSense Wireless Controller")
+theme_module = window.theme
+theme_module.windows_dark = lambda: False      # "Follow Windows" in these tests: light, whatever this PC uses
+app.icon = types.SimpleNamespace(refresh=lambda *args: None)
+app.look = theme_module.resolve({})
 switched, commanded = [], []
 app.switch_link = switched.append
 app.command = commanded.append
@@ -106,7 +111,9 @@ app.live.publish(True, c.XINPUT_GAMEPAD(wButtons=c.X_A), {"A"}, struct.pack("<HB
 tick()
 assert w.sent.cget("text") == "To the console: A"
 assert str(w.rows["A"][0].cget("style")) == "Lit.TLabel" and str(w.rows["B"][0].cget("style")) == "TLabel"
-assert w.pad.itemcget(w.items["A"], "fill") == window.LIT and w.pad.itemcget(w.items["B"], "fill") == "white"
+assert w.pad.itemcget(w.items["A"], "fill") == w.look.colours["pressed"]
+assert w.pad.itemcget(w.items["B"], "fill") == w.look.ui["button"]
+assert w.pad.itemcget(w.items["A"], "width") == "3.0" and w.pad.itemcget(w.items["B"], "width") == "1.0"  # not colour alone
 print("window live view ok")
 
 # Buttons tab: a dropdown change and the sticky/turbo boxes save at once and reload the loop.
@@ -270,6 +277,54 @@ tick()
 assert started and started[-1][0] == "asking the Pico for its details" and w.tabs.index("current") == 2
 started.clear()
 print("window connection tab ok")
+
+# Look tab: theme and colours, saved and applied at once (the tray icon follows too).
+w.tabs.select(w.tab_frames["look"])
+tick()
+assert w.theme_choice.get() == "system" and not w.look.dark, (w.theme_choice.get(), w.look.dark, store.load_settings(app.cfg))
+w.theme_choice.set("dark")
+w._save_look()
+tick()
+assert saved_now()["theme"] == "dark" and w.look.dark and str(w.root.tk.call("ttk::style", "theme", "use")) == "clam"
+assert w.pad.cget("bg") == theme_module.PALETTES[True]["bg"]
+w.scheme_choice.set(theme_module.SCHEMES["colourblind"][0])
+w._save_look()
+tick()
+assert saved_now()["colour_scheme"] == "colourblind" and app.look.colours["connected"] == "#0072B2"
+assert w.swatches["connected"].cget("bg") == "#0072B2"
+assert w.badge.itemcget(w.badge.find_all()[0], "fill") == app.look.colours[app.state.badge()[1]]
+w._choose_colour = lambda initial, title: "#123456"                                # a colour of your own
+w._pick_colour("connected")
+assert saved_now()["custom_colours"] == {"connected": "#123456"} and w.look.colours["connected"] == "#123456"
+w._reset_colours()
+assert "custom_colours" not in saved_now() and w.look.colours["connected"] == "#0072B2"
+# Follow Windows: switching Windows to dark (or back) restyles the window by itself.
+w.theme_choice.set("system")
+w._save_look()
+theme_module.windows_dark = lambda: True
+w.checked_system_dark = 0
+tick()
+assert w.look.dark and "theme" not in saved_now()
+theme_module.windows_dark = lambda: False
+w.checked_system_dark = 0
+tick()
+assert not w.look.dark and str(w.root.tk.call("ttk::style", "theme", "use")) == "vista"
+w.scheme_choice.set(theme_module.SCHEMES["standard"][0])
+w._save_look()
+# The selected tab stands out from the others in both modes (light mode's native tabs didn't):
+# its own background, an accent line, and a little taller.
+for mode in ("light", "dark"):
+    w.theme_choice.set(mode)
+    w._save_look()
+    tab_style = w.ttk.Style(w.root)
+    looks = theme_module.PALETTES[mode == "dark"]
+    assert tab_style.lookup("TNotebook.Tab", "background") == looks["tab"]
+    assert tab_style.lookup("TNotebook.Tab", "background", ["selected"]) == (looks["bg"] if mode == "dark" else looks["field"])
+    assert tab_style.lookup("TNotebook.Tab", "lightcolor", ["selected"]) == looks["link"]
+    assert str(tab_style.lookup("TNotebook.Tab", "expand", ["selected"])) in ("1 2 1 0", "(1, 2, 1, 0)")
+w.theme_choice.set("system")
+w._save_look()
+print("window look tab ok")
 
 # Bring to front on another tab, and close.
 w.show("buttons")

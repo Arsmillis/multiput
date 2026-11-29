@@ -4,6 +4,19 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-11-29
+### Added
+- **Dark mode:** the multiput window and the setup window can be dark, with a dark title bar. **Look** tab → Theme: **Follow Windows** (the default, and it follows Windows switching live), **Light** or **Dark**.
+- **Colour schemes,** for the status badge (in the window and the tray icon) and the controller picture. All are checked for contrast in light and dark:
+  - **Standard**, today's colours;
+  - **Colour-blind safe (blue / orange)**, Okabe–Ito colours;
+  - **High contrast**;
+  - any role can also get a colour of its own, with **Reset colours** to go back.
+- **Clearer tabs:** the selected tab joins the page below, with an accent line along its top, and stands a little taller. Unselected tabs are greyed. In light mode the native tabs used to blend together.
+- **Not colour alone:**
+  - pressed buttons in the picture also get a thick outline, and a held button's row turns bold;
+  - letters on badges and button labels switch to black or white, whichever reads better on the colour.
+
 ## [0.10.0] - 2026-11-28
 ### Added
 - **Setup in a window:** the first start shows **Set up multiput** instead of a console wizard, in four steps:

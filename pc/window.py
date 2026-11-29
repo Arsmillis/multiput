@@ -26,14 +26,14 @@ import webbrowser
 import controller as c
 import firmware
 import perf
+import theme
 import tray
 import updater
 from version import HOME_BUTTON_HELP, VERSION
 
 CAPTURE_TIMEOUT_S = 30
 TICK_MS = 33  # ~30 updates a second
-TABS = ("buttons", "pause", "connection")
-LIT, LIT_PAUSED, LIT_RECORDING = "#2EB84F", "#9AA0A6", "#2F7FE0"
+TABS = ("buttons", "pause", "connection", "look")
 
 
 def mapping_rows(saved, mp):
@@ -202,17 +202,14 @@ class Window:
         root.protocol("WM_DELETE_WINDOW", self._close)
         root.bind("<Escape>", lambda e: self._cancel_capture())
         self.scale = root.winfo_fpixels("1i") / 96  # canvas drawings are in pixels
-        style = ttk.Style(root)
-        style.configure("Title.TLabel", font=("Segoe UI", 11, "bold"))
-        style.configure("Hint.TLabel", foreground="#5F6368")
-        style.configure("Error.TLabel", foreground="#C5221F")
-        style.configure("Lit.TLabel", background=LIT, foreground="white")
-        style.configure("TNotebook.Tab", padding=(12, 4))
-        style.configure("Link.TLabel", foreground="#1A73E8", font=("Segoe UI", 9, "underline"))
+        self.look = theme.resolve(self.app.store.load_settings(self.app.cfg))
+        theme.apply(root, self.look)
+        self.checked_system_dark = 0.0  # when "Follow Windows" last looked at Windows' setting
         self.capture, self.capture_kind, self.capture_until = None, None, 0
         self.shown_state, self.message_until = None, 0
         self._build()
         self._load()
+        theme.dark_title_bar(root, self.look.dark)
 
     def _close(self):
         self.closed = True
@@ -229,7 +226,7 @@ class Window:
         head = ttk.Frame(outer)
         head.pack(fill="x")
         self.badge = tk.Canvas(head, width=self._px(40), height=self._px(40), highlightthickness=0,
-                               bg=root.cget("bg"))
+                               bg=self.look.ui["bg"])
         self.badge.pack(side="left")
         text = ttk.Frame(head, padding=(10, 0))
         text.pack(side="left", fill="x", expand=True)
@@ -241,7 +238,7 @@ class Window:
         self.pause_button.pack(side="right")
 
         self.pad = tk.Canvas(outer, width=self._px(400), height=self._px(170), highlightthickness=0,
-                             bg=root.cget("bg"))
+                             bg=self.look.ui["bg"])
         self.pad.pack(pady=(10, 0))
         self._draw_pad()
         self.sent = ttk.Label(outer, style="Hint.TLabel", anchor="center")
@@ -252,7 +249,8 @@ class Window:
         self.tab_frames = {}
         for name, title, build in (("buttons", "Buttons", self._build_buttons),
                                    ("pause", "Pause", self._build_pause),
-                                   ("connection", "Connection", self._build_connection)):
+                                   ("connection", "Connection", self._build_connection),
+                                   ("look", "Look", self._build_look)):
             frame = ttk.Frame(self.tabs, padding=10)
             self.tabs.add(frame, text=title)
             self.tab_frames[name] = frame
@@ -305,6 +303,7 @@ class Window:
         ttk.Label(f, text="Button combos").grid(row=1, column=0, sticky="nw", padx=(0, 10))
         self.combos = tk.Listbox(f, height=4, width=24, activestyle="none", exportselection=False,
                                  relief="solid", borderwidth=1, highlightthickness=0, font=("Segoe UI", 9))
+        self._colour_listbox()
         self.combos.grid(row=1, column=1, sticky="w", pady=(0, 4))
         side = ttk.Frame(f)
         side.grid(row=1, column=2, sticky="nw", padx=(8, 0))
@@ -394,6 +393,37 @@ class Window:
         self.setup_button.pack(side="left", padx=(6, 0))
         self.task_buttons.append(self.setup_button)
 
+    def _build_look(self, f):
+        tk, ttk = self.tk, self.ttk
+        ttk.Label(f, text="Theme").grid(row=0, column=0, sticky="nw", padx=(0, 12))
+        self.theme_choice = tk.StringVar()
+        themes = ttk.Frame(f)
+        themes.grid(row=0, column=1, columnspan=3, sticky="w")
+        for value, text in theme.THEMES.items():
+            ttk.Radiobutton(themes, text=text, value=value, variable=self.theme_choice,
+                            command=self._save_look).pack(side="left", padx=(0, 10))
+        ttk.Label(f, text="Colours").grid(row=1, column=0, sticky="w", padx=(0, 12), pady=(10, 4))
+        self.scheme_choice = tk.StringVar()
+        self.scheme_names = {name: key for key, (name, _colours, _dark) in theme.SCHEMES.items()}
+        schemes = ttk.Combobox(f, textvariable=self.scheme_choice, values=list(self.scheme_names), state="readonly",
+                               width=32)
+        schemes.grid(row=1, column=1, columnspan=3, sticky="w", pady=(10, 4))
+        schemes.bind("<<ComboboxSelected>>", lambda e: self._save_look())
+        self.swatches = {}
+        for i, (role, text) in enumerate(theme.ROLES.items(), start=2):
+            swatch = tk.Canvas(f, width=self._px(28), height=self._px(16), highlightthickness=1)
+            swatch.grid(row=i, column=1, sticky="w", pady=2)
+            ttk.Label(f, text=text).grid(row=i, column=2, sticky="w", padx=(8, 12))
+            ttk.Button(f, text="Change", width=8, command=lambda r=role: self._pick_colour(r)).grid(
+                row=i, column=3, sticky="w")
+            self.swatches[role] = swatch
+        ttk.Button(f, text="Reset colours", command=self._reset_colours).grid(
+            row=len(theme.ROLES) + 2, column=1, columnspan=2, sticky="w", pady=(8, 0))
+        ttk.Label(f, text="Letters (C, W, P, F), thick outlines on pressed buttons and bold rows show the same "
+                          "things as the colours, so nothing depends on colour alone.", style="Hint.TLabel",
+                  wraplength=self._px(390), justify="left").grid(
+            row=len(theme.ROLES) + 3, column=0, columnspan=4, sticky="w", pady=(10, 0))
+
     def _fit_tab(self):
         """Size the tabs to the one showing, not the tallest (Buttons)."""
         self.root.update_idletasks()  # so the sizes are known, also before the first show
@@ -407,29 +437,32 @@ class Window:
 
     def _draw_pad(self):
         """Xbox layout; every controller is shown with it, as the mapping uses its names."""
-        p, s = self.pad, self._px
-        outline, body = "#9AA0A6", "#F1F3F4"
+        p, s, ui = self.pad, self._px, self.look.ui
+        p.delete("all")
+        p.configure(bg=ui["bg"])
+        outline = ui["border"]
         p.create_polygon([s(x) for x in (70, 40, 330, 40, 372, 70, 392, 150, 352, 166, 302, 122, 98, 122, 48, 166,
-                                         8, 150, 28, 70)], smooth=True, fill=body, outline=outline)
-        self.items = {}
+                                         8, 150, 28, 70)], smooth=True, fill=ui["surface"], outline=outline)
+        self.items, self.labels = {}, {}
 
         def rect(name, x0, y0, x1, y1):
-            self.items[name] = p.create_rectangle(s(x0), s(y0), s(x1), s(y1), fill="white", outline=outline)
+            self.items[name] = p.create_rectangle(s(x0), s(y0), s(x1), s(y1), fill=ui["button"], outline=outline)
 
         def circle(name, x, y, r, label=None):
-            self.items[name] = p.create_oval(s(x - r), s(y - r), s(x + r), s(y + r), fill="white", outline=outline)
+            self.items[name] = p.create_oval(s(x - r), s(y - r), s(x + r), s(y + r), fill=ui["button"], outline=outline)
             if label:
-                p.create_text(s(x), s(y), text=label, font=("Segoe UI", 8, "bold"), fill="#3C4043")
+                self.labels[name] = p.create_text(s(x), s(y), text=label, font=("Segoe UI", 8, "bold"), fill=ui["text"])
 
         for side, x0 in (("L", 60), ("R", 280)):  # triggers: a bar that fills as you press
-            p.create_rectangle(s(x0), s(4), s(x0 + 60), s(16), fill="white", outline=outline)
-            self.items[f"{side}T_bar"] = p.create_rectangle(s(x0), s(4), s(x0), s(16), fill=LIT, width=0)
-            p.create_text(s(x0 + 30), s(10), text=f"{side}T", font=("Segoe UI", 7), fill="#3C4043")
+            p.create_rectangle(s(x0), s(4), s(x0 + 60), s(16), fill=ui["button"], outline=outline)
+            self.items[f"{side}T_bar"] = p.create_rectangle(s(x0), s(4), s(x0), s(16), width=0)
+            self.labels[f"{side}T"] = p.create_text(s(x0 + 30), s(10), text=f"{side}T", font=("Segoe UI", 7),
+                                                    fill=ui["text"])
         rect("LB", 58, 22, 122, 32)
         rect("RB", 278, 22, 342, 32)
         for name, x, y in (("LS", 110, 74), ("RS", 250, 108)):
             circle(name, x, y, 20)
-            self.items[f"{name}_dot"] = p.create_oval(s(x - 8), s(y - 8), s(x + 8), s(y + 8), fill="#DADCE0", width=0)
+            self.items[f"{name}_dot"] = p.create_oval(s(x - 8), s(y - 8), s(x + 8), s(y + 8), fill=ui["dot"], width=0)
         for name, (x, y) in {"UP": (150, 96), "DOWN": (150, 120), "LEFT": (138, 108), "RIGHT": (162, 108)}.items():
             rect(name, x - 6, y - 6, x + 6, y + 6)
         for name, x, y in (("Y", 290, 54), ("X", 270, 74), ("B", 310, 74), ("A", 290, 94)):
@@ -438,18 +471,24 @@ class Window:
         rect("MENU", 210, 70, 224, 78)
         circle("XBOX", 200, 52, 9)
         self.stick_centres = {"LS": (110, 74), "RS": (250, 108)}
+        self.pad_state = None  # redraw everything on the next update
 
     def _update_pad(self, snap):
-        p, s = self.pad, self._px
+        p, s, ui, colours = self.pad, self._px, self.look.ui, self.look.colours
         down = snap["down"] if snap and snap["connected"] else frozenset()
-        colour = LIT_RECORDING if self.capture else LIT_PAUSED if snap and snap["paused"] else LIT
+        colour = colours["recording"] if self.capture else colours["paused"] if snap and snap["paused"] else \
+            colours["pressed"]
         buttons = snap["buttons"] if snap else 0
         dpad = {"UP": c.X_UP, "DOWN": c.X_DOWN, "LEFT": c.X_LEFT, "RIGHT": c.X_RIGHT}
         for name, item in self.items.items():
             if name.endswith(("_bar", "_dot")):
                 continue
-            on = name in down or (name in dpad and buttons & dpad[name])
-            p.itemconfigure(item, fill=colour if on else "white")
+            on = bool(name in down or (name in dpad and buttons & dpad[name]))
+            # Pressed: the colour, and a thick outline too, so it doesn't rely on colour alone.
+            p.itemconfigure(item, fill=colour if on else ui["button"], width=3 if on else 1,
+                            outline=ui["text"] if on else ui["border"])
+            if name in self.labels:
+                p.itemconfigure(self.labels[name], fill=theme.text_on(colour) if on else ui["text"])
         lt, rt = snap["triggers"] if snap else (0, 0)
         for side, x0, value in (("L", 60, lt), ("R", 280, rt)):
             p.coords(self.items[f"{side}T_bar"], s(x0), s(4), s(x0 + 60 * value / 255), s(16))
@@ -460,13 +499,21 @@ class Window:
             dx, dy = vx / 32768 * 11, -vy / 32768 * 11
             p.coords(self.items[f"{name}_dot"], s(x + dx - 8), s(y + dy - 8), s(x + dx + 8), s(y + dy + 8))
 
-    def _draw_badge(self, letter, rgb):
+    def _draw_badge(self, letter, role):
         b, s = self.badge, self._px
         b.delete("all")
-        colour = "#%02X%02X%02X" % rgb
+        b.configure(bg=self.look.ui["bg"])
+        colour = self.look.colours[role]
         r, w = s(9), s(40)
-        b.create_polygon([0, r, 0, w - r, r, w, w - r, w, w, w - r, w, r, w - r, 0, r, 0], smooth=True, fill=colour)
-        b.create_text(w / 2, w / 2, text=letter, fill="white", font=("Segoe UI", 16, "bold"))
+        e = s(1)  # inset, so the black border (as on the tray icon) isn't clipped
+        b.create_polygon([e, r, e, w - r, r, w - e, w - r, w - e, w - e, w - r, w - e, r, w - r, e, r, e], smooth=True,
+                         fill=colour, outline="#000000", width=max(1, s(1.5)))
+        b.create_text(w / 2, w / 2, text=letter, fill=theme.text_on(colour), font=("Segoe UI", 16, "bold"))
+
+    def _colour_listbox(self):
+        ui = self.look.ui
+        self.combos.configure(background=ui["field"], foreground=ui["text"], selectbackground=ui["select"],
+                              selectforeground=ui["text"], highlightbackground=ui["border"])
 
     # ---- keeping up to date --------------------------------------------------------------
 
@@ -483,10 +530,10 @@ class Window:
         shown = (state.badge(), tuple(state.status_lines()), state.paused, bool(self.app.busy), state.firmware)
         if shown != self.shown_state:
             self.shown_state = shown
-            (letter, rgb), lines, paused, busy, fw = shown
+            (letter, role), lines, paused, busy, fw = shown
             if fw or not busy:  # a fresh state during a task doesn't know the firmware yet: keep the line
                 self.firmware_line.configure(text=firmware_text(fw))
-            self._draw_badge(letter, rgb)
+            self._draw_badge(letter, role)
             self.status.configure(text=lines[0])
             self.detail.configure(text=lines[1] if len(lines) > 1 else "")
             self.pause_button.configure(text="Resume" if paused else "Pause",
@@ -504,6 +551,10 @@ class Window:
                 label.configure(style=want)
         self._feed_capture(snap)
         self._feed_tasks()
+        if self.theme_choice.get() == "system" and time.monotonic() - self.checked_system_dark > 2:
+            self.checked_system_dark = time.monotonic()  # Windows switched light/dark: follow it
+            if theme.windows_dark() != self.look.dark:
+                self._apply_look()
         if self.message_until and time.monotonic() > self.message_until:
             self._say("")
         self.root.after(TICK_MS, self._tick)
@@ -546,6 +597,12 @@ class Window:
         self.link_details["bt"].configure(text=saved.get("port") or "COM port found automatically")
         if not self.ssid.get():
             self.ssid.set(saved.get("ssid", ""))
+        self.theme_choice.set(saved.get("theme") if saved.get("theme") in theme.THEMES else "system")
+        scheme = saved.get("colour_scheme") if saved.get("colour_scheme") in theme.SCHEMES else theme.DEFAULT_SCHEME
+        self.scheme_choice.set(theme.SCHEMES[scheme][0])
+        self.custom = dict(saved.get("custom_colours") or {})
+        for role, swatch in self.swatches.items():
+            swatch.configure(bg=self.look.colours[role], highlightbackground=self.look.ui["border"])
 
     def _say(self, text, error=False):
         self.message.configure(text=text, style="Error.TLabel" if error else "Hint.TLabel")
@@ -576,6 +633,36 @@ class Window:
 
     def _pause(self):
         self.app.command(tray.PAUSE)
+
+    # ---- the look ----------------------------------------------------------------------
+
+    def _save_look(self):
+        self.app.save_look(self.theme_choice.get(), self.scheme_names.get(self.scheme_choice.get()), self.custom)
+        self._apply_look()
+
+    def _choose_colour(self, initial, title):
+        from tkinter import colorchooser
+        return colorchooser.askcolor(initial, title=title, parent=self.root)[1]
+
+    def _pick_colour(self, role):
+        chosen = self._choose_colour(self.look.colours[role], f"Colour for: {theme.ROLES[role]}")
+        if chosen:
+            self.custom[role] = chosen.upper()
+            self._save_look()
+
+    def _reset_colours(self):
+        self.custom = {}
+        self._save_look()
+
+    def _apply_look(self):
+        """Restyle everything for the saved theme and colours (or Windows' current mode)."""
+        self.look = theme.resolve(self.app.store.load_settings(self.app.cfg))
+        theme.apply(self.root, self.look)
+        theme.dark_title_bar(self.root, self.look.dark)
+        self._draw_pad()
+        self._colour_listbox()
+        self.shown_state = None  # the badge is redrawn on the next tick
+        self._load()
 
     def _switch_link(self):
         link = self.link.get()
