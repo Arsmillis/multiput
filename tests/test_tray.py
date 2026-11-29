@@ -85,6 +85,17 @@ assert fw.firmware == "0.3.1"
 # The icon's rounded square: solid inside, clear in the corners, smoothed at the edge.
 assert tray.rounded_square(8, 8, 16) == 1.0 and tray.rounded_square(0, 0, 16) < 0.3
 assert any(0 < tray.rounded_square(x, y, 16) < 1 for y in range(16) for x in range(16))  # soft edge pixels
+# The badge's black border: a ring of black pixels at the edge, the fill inside, transparent corners.
+fill = (0x2E, 0xB8, 0x4F)
+for size in (16, 32):
+    edge = tray.badge_pixel(size // 2, 0, size, fill)                      # top middle: the border
+    centre = tray.badge_pixel(size // 2, size // 2, size, fill)
+    corner = tray.badge_pixel(0, 0, size, fill)
+    assert edge[0] == 1.0 and max(edge[1]) <= 8, (size, edge)               # opaque and (near) black
+    assert centre == (1.0, fill) and corner[0] < 0.3, (size, centre, corner)
+    inside = tray.badge_pixel(size // 2, int(tray.border_width(size)) + 1, size, fill)
+    assert inside[1] == fill                                                 # just inside the border: the fill
+assert tray.border_width(16) == 1.0 and tray.border_width(32) == 2.0
 print("badges ok")
 
 # run_task: a task (update, speed test, details) gets the Pico to itself. The loop stops, the

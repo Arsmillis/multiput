@@ -505,7 +505,9 @@ class Window:
         b.configure(bg=self.look.ui["bg"])
         colour = self.look.colours[role]
         r, w = s(9), s(40)
-        b.create_polygon([0, r, 0, w - r, r, w, w - r, w, w, w - r, w, r, w - r, 0, r, 0], smooth=True, fill=colour)
+        e = s(1)  # inset, so the black border (as on the tray icon) isn't clipped
+        b.create_polygon([e, r, e, w - r, r, w - e, w - r, w - e, w - e, w - r, w - e, r, w - r, e, r, e], smooth=True,
+                         fill=colour, outline="#000000", width=max(1, s(1.5)))
         b.create_text(w / 2, w / 2, text=letter, fill=theme.text_on(colour), font=("Segoe UI", 16, "bold"))
 
     def _colour_listbox(self):

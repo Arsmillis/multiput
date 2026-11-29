@@ -135,12 +135,29 @@ class LogFormat:
         return f"{self.clock()}  {prefix}{text}"
 
 
-def rounded_square(x, y, size):
-    """How much of pixel (x, y) the icon's rounded square covers (0..1, smoothed edges)."""
-    radius, half = size * 0.22, size / 2
-    dx = max(abs(x + 0.5 - half) - (half - radius), 0)
-    dy = max(abs(y + 0.5 - half) - (half - radius), 0)
+def rounded_square(x, y, size, inset=0.0):
+    """How much of pixel (x, y) the icon's rounded square covers (0..1, smoothed edges).
+    inset: the same square shrunk by that many pixels on every side (the border's inner edge)."""
+    centre, half = size / 2, size / 2 - inset
+    radius = max(size * 0.22 - inset, 0.5)
+    dx = max(abs(x + 0.5 - centre) - (half - radius), 0)
+    dy = max(abs(y + 0.5 - centre) - (half - radius), 0)
     return max(0.0, min(1.0, radius + 0.5 - (dx * dx + dy * dy) ** 0.5))
+
+
+def border_width(size):
+    """The badge's black border: 1 px at 16 px, wider on bigger (high-DPI) icons."""
+    return max(1.0, size / 16)
+
+
+def badge_pixel(x, y, size, fill):
+    """(alpha 0..1, (r, g, b)) of one icon pixel: the fill colour, ringed by a black border that
+    makes the badge stand out on a taskbar of almost any colour."""
+    outer = rounded_square(x, y, size)
+    if outer <= 0:
+        return 0.0, fill
+    share = rounded_square(x, y, size, border_width(size)) / outer  # how much of it is fill, not border
+    return outer, tuple(round(c * share) for c in fill)
 
 
 # ---- Win32 ------------------------------------------------------------------------------
@@ -244,9 +261,9 @@ class TrayIcon:
         bits = ctypes.c_void_p()
         colour_bmp = self.gdi32.CreateDIBSection(None, ctypes.byref(header), 0, ctypes.byref(bits), None, 0)
         pixels = (ctypes.c_uint32 * (size * size)).from_address(bits.value)
-        coverage = [rounded_square(x, y, size) for y in range(size) for x in range(size)]
-        for i, a in enumerate(coverage):
-            pixels[i] = (r << 16) | (g << 8) | b
+        shape = [badge_pixel(x, y, size, (r, g, b)) for y in range(size) for x in range(size)]
+        for i, (_alpha, (pr, pg, pb)) in enumerate(shape):
+            pixels[i] = (pr << 16) | (pg << 8) | pb
         # The letter, through GDI: bold, white, centred, smoothed against the background colour.
         dc = self.gdi32.CreateCompatibleDC(None)
         old_bmp = self.gdi32.SelectObject(dc, colour_bmp)
@@ -263,8 +280,8 @@ class TrayIcon:
         self.gdi32.DeleteObject(font)
         self.gdi32.DeleteDC(dc)
         # GDI clears the alpha of the pixels it drew: set every pixel's alpha from the shape.
-        for i, a in enumerate(coverage):
-            pixels[i] = (int(a * 255) << 24) | (pixels[i] & 0x00FFFFFF)
+        for i, (alpha, _rgb) in enumerate(shape):
+            pixels[i] = (int(alpha * 255) << 24) | (pixels[i] & 0x00FFFFFF)
         mask = (ctypes.c_ubyte * (((size + 15) // 16) * 2 * size))()  # all zero: the alpha channel decides
         mask_bmp = self.gdi32.CreateBitmap(size, size, 1, 1, mask)
         info = ICONINFO(fIcon=True, hbmMask=mask_bmp, hbmColor=colour_bmp)
